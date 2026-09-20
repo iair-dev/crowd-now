@@ -87,3 +87,13 @@ class OpsRepository:
                    WHERE id = %s""",
                 (finished_at, succeeded, failed, quota_used_today, error, run_id),
             )
+
+    def last_success_at(self, provider: str) -> datetime | None:
+        with self.database.connection() as connection:
+            row = connection.execute(
+                """SELECT MAX(finished_at) AS last_success_at
+                   FROM crowd_now.collect_runs
+                   WHERE provider = %s AND succeeded > 0""",
+                (provider,),
+            ).fetchone()
+        return row["last_success_at"]

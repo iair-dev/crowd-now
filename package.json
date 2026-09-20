@@ -3,8 +3,11 @@
   "private": true,
   "scripts": {
     "dev:api": "uv run uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload",
+    "dev:collector": "uv run python -m backend.collector",
     "migrate": "uv run python -m backend.cli migrate",
     "seed": "uv run python -m backend.cli seed-places --provider seoul",
+    "collect:once": "uv run python -m backend.cli collect-once",
+    "healthcheck": "uv run python -m backend.cli healthcheck",
     "export:openapi": "uv run python -m backend.cli export-openapi",
     "test": "uv run pytest -q",
     "lint": "uv run ruff check .",

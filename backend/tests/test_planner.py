@@ -261,3 +261,17 @@ def test_from_settings_connects_intervals_limit_and_timezone():
 def test_naive_time_is_rejected():
     with pytest.raises(ValueError, match="timezone-aware"):
         planner().plan([place(1)], QuotaState(limit=0, used_today=0), NOW.replace(tzinfo=None))
+
+
+def test_manual_full_plan_respects_limit_and_remaining_slots():
+    plan = planner().manual_plan(
+        [place(index) for index in range(1, 5)],
+        QuotaState(limit=1000, used_today=500, used_this_hour=39),
+        NOW,
+        kind="full",
+        limit=3,
+    )
+
+    assert len(plan.tasks) == 2
+    assert all(task.kind == "full" and task.covers_light for task in plan.tasks)
+    assert plan.deferred_count == 1

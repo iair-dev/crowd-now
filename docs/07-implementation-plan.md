@@ -17,6 +17,9 @@
 
 ## 1. 데이터 파이프라인
 
+1-1~1-12의 코드 구현은 완료됐다. 전체 완료 기준 중 공식 엑셀 기반 120장소 시드와 30분 실운영 검증은
+해당 시드를 반영한 뒤 수행한다.
+
 | # | 작업 | 메모 |
 | --- | --- | --- |
 | 1-1 | 스캐폴딩: `uv init`, `pyproject.toml`, `ruff.toml`, 루트 `package.json`, `.env.example`, `.gitignore`, `git init` | 05-project-structure.md 1·3·4장 |

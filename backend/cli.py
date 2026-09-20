@@ -2,11 +2,12 @@ import argparse
 import asyncio
 import json
 from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from backend.collector import create_runtime
 from backend.config import Settings
 from backend.db import from_settings
-from backend.main import create_app
 from backend.providers.registry import get_provider
 from backend.repositories.migrations import migrate
 from backend.repositories.seeds import seed_places
@@ -51,12 +52,40 @@ async def fetch_command(settings: Settings, place_name: str, full: bool) -> None
 
 
 def export_openapi(path: Path | None) -> None:
+    from backend.main import create_app
+
     output = json.dumps(create_app().openapi(), ensure_ascii=False, indent=2)
     if path:
         path.write_text(output + "\n", encoding="utf-8")
         print(path)
     else:
         print(output)
+
+
+async def collect_once_command(settings: Settings, kind: str, limit: int) -> None:
+    runtime = create_runtime(settings)
+    try:
+        result = await runtime.collector.collect_once(kind=kind, limit=limit)
+        print(json.dumps(asdict(result), ensure_ascii=False, default=str))
+    finally:
+        await runtime.close()
+
+
+def healthcheck_command(settings: Settings, max_age_min: int) -> None:
+    from backend.repositories.ops import OpsRepository
+
+    database = from_settings(settings, min_size=1, max_size=1)
+    database.open()
+    try:
+        last_success = OpsRepository(database).last_success_at("seoul_citydata")
+    finally:
+        database.close()
+    if last_success is None:
+        raise SystemExit("Collector 성공 이력이 없습니다.")
+    age = datetime.now(UTC) - last_success.astimezone(UTC)
+    if age > timedelta(minutes=max_age_min):
+        raise SystemExit(f"Collector 마지막 성공이 {age} 전입니다.")
+    print(f"정상: 마지막 성공 {last_success.isoformat()}")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -70,6 +99,11 @@ def parser() -> argparse.ArgumentParser:
     fetch.add_argument("--full", action="store_true")
     export = commands.add_parser("export-openapi", help="OpenAPI JSON 내보내기")
     export.add_argument("--output", type=Path)
+    collect = commands.add_parser("collect-once", help="대상 장소를 한 번 수집해 DB에 저장")
+    collect.add_argument("--kind", choices=("light", "full"), default="light")
+    collect.add_argument("--limit", type=int, default=1)
+    health = commands.add_parser("healthcheck", help="DB의 최근 Collector 성공 여부 확인")
+    health.add_argument("--max-age-min", type=int, default=120)
     return root
 
 
@@ -84,6 +118,12 @@ def main() -> None:
         asyncio.run(fetch_command(settings, args.place, args.full))
     elif args.command == "export-openapi":
         export_openapi(args.output)
+    elif args.command == "collect-once":
+        if args.limit < 1:
+            raise SystemExit("--limit은 1 이상이어야 합니다.")
+        asyncio.run(collect_once_command(settings, args.kind, args.limit))
+    elif args.command == "healthcheck":
+        healthcheck_command(settings, args.max_age_min)
 
 
 if __name__ == "__main__":

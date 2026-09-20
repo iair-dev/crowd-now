@@ -108,3 +108,19 @@ async def test_transport_timeout_is_retried_and_classified():
     assert client.last_request_attempts == 3
     assert error.value.http_status is None
     assert error.value.retryable is True
+
+
+@respx.mock
+async def test_http_error_does_not_expose_api_key():
+    api_key = "real-secret/key"
+    respx.get(url__regex=r".*").mock(return_value=httpx.Response(404))
+    async with httpx.AsyncClient() as http:
+        client = SeoulApiClient(api_key, http=http, base_url="https://example.test")
+        with pytest.raises(SeoulApiError) as error:
+            await client.fetch("POI009", full=True)
+
+    message = str(error.value)
+    assert api_key not in message
+    assert "real-secret%2Fkey" not in message
+    assert "***" in message
+    assert error.value.__suppress_context__ is True

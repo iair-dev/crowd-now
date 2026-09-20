@@ -5,9 +5,9 @@
 첫 지역은 서울(서울시 실시간 도시데이터)이고, 지역·데이터 소스를 플러그인 방식으로 늘려
 **여러 지역의 혼잡도 정보를 다루는 플랫폼**으로 확장합니다.
 
-> **현재 상태: 데이터 파이프라인 프로토타입.** 구현 계획 1-1~1-9의 골격(설정, 마이그레이션,
-> 도메인 모델, 서울 Provider, 매퍼, 시드 CLI, 예산 기반 Planner·Runner)을 구현했습니다. 샘플키만으로
-> 광화문·덕수궁의 light/full 응답을 조회하고 정규화할 수 있습니다. 스냅샷 저장소·Collector 루프·웹 UI는
+> **현재 상태: 데이터 파이프라인 프로토타입.** 구현 계획 1-1~1-12(설정, 마이그레이션,
+> 서울 Provider·매퍼, 예산 기반 Planner·Runner, 스냅샷 저장, Collector 루프, 보존 작업)를 구현했습니다.
+> 샘플키 모드에서는 광화문·덕수궁 한 곳을 수집할 수 있습니다. 공식 엑셀 기반 120장소 시드와 웹 UI는
 > 다음 단계입니다.
 > 서비스명 `crowd-now`는 가칭이며 저장소명·이미지명·도메인(`crowd.iair.dev`)에만 쓰이므로
 > 바꾸기 쉽습니다.
@@ -30,6 +30,13 @@ uv run python -m backend.cli fetch-once --full
 uv run python -m backend.cli migrate
 uv run python -m backend.cli seed-places --provider seoul
 
+# 한 번 저장해 본 뒤 30초 주기 Collector 실행
+uv run python -m backend.cli collect-once --kind light --limit 1
+uv run python -m backend.collector
+
+# DB에 기록된 최근 Collector 성공 확인(기본 허용 지연 120분)
+uv run python -m backend.cli healthcheck
+
 # 최소 API: /api/v1/health, /api/v1/config, /docs
 uv run uvicorn backend.main:app --reload
 ```
@@ -43,6 +50,22 @@ uv run uvicorn backend.main:app --reload
 ```bash
 uv run python scripts/seed-from-xlsx.py /path/to/seoul-places.xlsx
 ```
+
+## 테스트
+
+```bash
+uv run pytest -q                      # 단위 테스트. DB 없이 동작
+uv run ruff check .
+
+# 저장 트랜잭션까지 실제 PostgreSQL로 검증하려면 빈 테스트 DB를 가리킵니다.
+# 이 DB의 crowd_now 스키마는 매 실행마다 삭제·재생성되므로 개발용 DB를 넣지 마세요.
+createdb crowd_now_test
+TEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/crowd_now_test uv run pytest -q
+```
+
+Collector는 같은 관측시각의 중복 스냅샷을 만들지 않고 최신 수집 확인 시각만 갱신합니다. 매일 04:30 KST에
+최신값이 참조하지 않는 90일 이전 스냅샷, 60일 이전 행사, 30일 이전 실행 이력을 배치 삭제합니다.
+HTTP 예외의 URL에 포함된 서울시 인증키는 저장·로그 전에 `***`로 마스킹됩니다.
 
 ## 문서
 

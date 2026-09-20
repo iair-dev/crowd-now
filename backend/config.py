@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     seoul_light_interval_min: Annotated[tuple[int, int, int], NoDecode] = (30, 30, 30)
     seoul_full_interval_min: Annotated[tuple[int, int, int], NoDecode] = (0, 0, 0)
     snapshot_retention_days: int = Field(default=90, ge=1)
+    collector_tick_seconds: int = Field(default=30, ge=5)
     store_raw: bool = False
 
     admin_secret: SecretStr = SecretStr("")

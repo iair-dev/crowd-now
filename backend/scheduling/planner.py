@@ -99,6 +99,42 @@ class Planner:
             deferred_count=len(candidates) - len(selected),
         )
 
+    def manual_plan(
+        self,
+        places: list[PlaceSchedule],
+        quota: QuotaState,
+        now: datetime,
+        *,
+        kind: CollectionKind,
+        limit: int,
+    ) -> Plan:
+        if now.tzinfo is None:
+            raise ValueError("Planner의 now는 timezone-aware datetime이어야 합니다")
+        selected_places = self._active_places(places)[:limit]
+        candidates = [
+            CollectionTask(
+                place=place,
+                kind=kind,
+                due_at=now,
+                interval=self._interval(
+                    self.full_interval if kind == "full" else self.light_interval, place.tier
+                ),
+                light_interval=self._interval(self.light_interval, place.tier),
+                covers_light=kind == "full",
+            )
+            for place in selected_places
+        ]
+        allowance, slots = self._budget(quota, now)
+        tasks = candidates if slots is None else candidates[:slots]
+        return Plan(
+            tasks=tuple(tasks),
+            hourly_allowance=allowance,
+            available_slots=slots,
+            quota_remaining=quota.remaining,
+            quota_used_today=quota.used_today,
+            deferred_count=len(candidates) - len(tasks),
+        )
+
     def _active_places(self, places: list[PlaceSchedule]) -> list[PlaceSchedule]:
         enabled = sorted(
             (place for place in places if place.enabled),

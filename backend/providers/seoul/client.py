@@ -58,22 +58,32 @@ class SeoulApiClient:
                 f"서울시 API 요청 실패: {error}",
                 http_status=error.status_code,
                 retryable=True,
-            ) from error
+            ) from None
         except httpx.HTTPStatusError as error:
             raise SeoulApiError(
-                f"서울시 API 요청 실패: {error}",
+                f"서울시 API 요청 실패: {self._safe_error(error)}",
                 http_status=error.response.status_code,
-            ) from error
+            ) from None
         except httpx.TransportError as error:
-            raise SeoulApiError(f"서울시 API 요청 실패: {error}", retryable=True) from error
+            raise SeoulApiError(f"서울시 API 요청 실패: {self._safe_error(error)}", retryable=True) from None
         except ValueError as error:
-            raise SeoulApiError(f"서울시 API 요청 실패: {error}") from error
+            raise SeoulApiError(f"서울시 API 요청 실패: {self._safe_error(error)}") from None
         result = self._find_result(payload)
         code = str(result.get("CODE") or result.get("RESULT.CODE") or "") if result else ""
         if code and code != "INFO-000":
             message = result.get("MESSAGE") or result.get("RESULT.MESSAGE") or "알 수 없는 오류"
-            raise SeoulApiError(f"서울시 API 오류 {code}: {message}", code=code)
+            raise SeoulApiError(f"서울시 API 오류 {code}: {self._redact(message)}", code=code)
         return payload
+
+    def _safe_error(self, error: Exception) -> str:
+        return self._redact(error)
+
+    def _redact(self, value: object) -> str:
+        message = str(value)
+        for secret in {self.api_key, quote(self.api_key, safe="")}:
+            if secret:
+                message = message.replace(secret, "***")
+        return message
 
     async def _request(self, url: str) -> dict:
         retrying = AsyncRetrying(
