@@ -224,3 +224,24 @@ async def test_rankings_and_filters(api_app):
     assert bad_sort.status_code == 400
     assert unknown_region.status_code == 404
     assert regions.json()["items"][0]["place_count"] == 1
+
+
+async def test_unknown_api_path_is_json_even_when_frontend_is_built(tmp_path, monkeypatch):
+    """화면 빌드가 있으면 catch-all이 HTML을 돌려주려 한다. API 경로는 예외로 둔다."""
+    from backend import main
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<html></html>", encoding="utf-8")
+    monkeypatch.setattr(main, "DIST", dist)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=main.create_app(settings())), base_url="http://test"
+    ) as client:
+        api = await client.get("/api/v1/nope")
+        page = await client.get("/rankings")
+
+    assert api.status_code == 404
+    assert api.json()["error"]["code"] == "not_found"
+    assert page.status_code == 200
+    assert page.headers["content-type"].startswith("text/html")

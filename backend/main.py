@@ -104,6 +104,9 @@ def _mount_frontend(app: FastAPI) -> None:
 
     @app.get("/{path:path}", include_in_schema=False)
     async def spa(path: str):
+        # 없는 API 경로까지 화면 HTML을 돌려주면 클라이언트가 JSON 파싱에서 실패한다.
+        if f"/{path}".startswith(API_PREFIX):
+            return JSONResponse(status_code=404, content=body("not_found", "경로를 찾을 수 없습니다."))
         candidate = (DIST / path).resolve()
         if path and DIST.exists() and candidate.is_file() and candidate.is_relative_to(DIST.resolve()):
             return FileResponse(candidate)
