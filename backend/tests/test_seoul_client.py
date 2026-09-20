@@ -86,5 +86,25 @@ async def test_rate_limit_status_survives_retries():
             await client.fetch("POI009", full=True)
 
     assert route.call_count == 3
+    assert client.last_request_attempts == 3
     assert error.value.http_status == 429
+    assert error.value.retryable is True
+
+
+@respx.mock
+async def test_transport_timeout_is_retried_and_classified():
+    route = respx.get(url__regex=r".*").mock(side_effect=httpx.ReadTimeout("timeout"))
+    async with httpx.AsyncClient() as http:
+        client = SeoulApiClient(
+            "key",
+            http=http,
+            base_url="https://example.test",
+            retry_wait=wait_none(),
+        )
+        with pytest.raises(SeoulApiError) as error:
+            await client.fetch("POI009", full=True)
+
+    assert route.call_count == 3
+    assert client.last_request_attempts == 3
+    assert error.value.http_status is None
     assert error.value.retryable is True

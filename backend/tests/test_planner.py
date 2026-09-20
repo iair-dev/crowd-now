@@ -87,7 +87,7 @@ def test_remaining_budget_is_spread_over_remaining_hours():
     places = [place(index, tier=1 if index <= 5 else 2) for index in range(1, 21)]
     plan = planner().plan(
         places,
-        QuotaState(limit=1000, used_today=500, used_last_hour=35),
+        QuotaState(limit=1000, used_today=500, used_this_hour=35),
         NOW,
     )
 
@@ -104,7 +104,7 @@ def test_default_phase_a_keeps_twenty_places_within_hourly_budget():
         active_place_limit=20,
     ).plan(
         [place(index, tier=1 if index <= 10 else 2) for index in range(1, 31)],
-        QuotaState(limit=1000, used_today=500, used_last_hour=20),
+        QuotaState(limit=1000, used_today=500, used_this_hour=20),
         NOW,
     )
 
@@ -127,7 +127,7 @@ def test_exhausted_quota_returns_no_tasks():
 def test_unlimited_quota_selects_every_due_task():
     plan = planner().plan(
         [place(index) for index in range(1, 51)],
-        QuotaState(limit=0, used_today=20000, used_last_hour=1000),
+        QuotaState(limit=0, used_today=20000, used_this_hour=1000),
         NOW,
     )
 
@@ -206,7 +206,7 @@ def test_older_due_task_wins_within_same_tier():
 def test_recent_usage_at_hourly_allowance_leaves_no_slots():
     plan = planner().plan(
         [place(1)],
-        QuotaState(limit=1000, used_today=500, used_last_hour=41),
+        QuotaState(limit=1000, used_today=500, used_this_hour=41),
         NOW,
     )
 

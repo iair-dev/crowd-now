@@ -39,12 +39,14 @@ class SeoulApiClient:
         self._owns_http = http is None
         self.base_url = base_url.rstrip("/")
         self.retry_wait = retry_wait or wait_exponential(multiplier=2, min=2, max=8)
+        self.last_request_attempts = 0
 
     async def close(self) -> None:
         if self._owns_http:
             await self.http.aclose()
 
     async def fetch(self, external_code: str, *, full: bool) -> dict:
+        self.last_request_attempts = 0
         service = "citydata" if full else "citydata_ppltn"
         key = quote(self.api_key, safe="")
         place = quote(external_code, safe="")
@@ -82,6 +84,7 @@ class SeoulApiClient:
         )
         async for attempt in retrying:
             with attempt:
+                self.last_request_attempts += 1
                 response = await self.http.get(url)
                 if response.status_code == 429 or response.status_code >= 500:
                     raise SeoulRetryableError(response.status_code)

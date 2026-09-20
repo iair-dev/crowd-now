@@ -26,6 +26,8 @@ http://openapi.seoul.go.kr:8088/{KEY}/json/citydata_ppltn/1/5/{AREA_CD}    # 실
   열린데이터광장 공통 규약을 따를 가능성이 높다. 클라이언트는 HTTP 상태와 `RESULT.CODE`를 둘 다 본다.
 - 인증키 오류 등 일부 오류 응답은 `/json/` 경로에서도 XML `RESULT`로 반환된다. 클라이언트는 JSON의
   `RESULT.CODE`와 XML의 `RESULT/CODE`를 모두 해석해 예외의 `code`에 보존한다.
+- `ERROR-337`은 일별 트래픽 제한 초과다. Runner는 이 코드를 받으면 남은 만기 작업을 KST 자정으로
+  미루고 수집을 중단한다. 포털의 공통 오류 표에는 누락돼 있지만 공식 활용사례의 실제 운영 기록에서 확인됐다.
 
 ### full 응답 크기
 도로 링크 좌표(`XYLIST`)와 정류소 상세 때문에 장소당 수백 KB에 이를 수 있다. light를 자주, full을 드물게 부르는

@@ -57,7 +57,7 @@ sequenceDiagram
   participant B as 브라우저
 
   loop 매 30초
-    P->>DB: 오늘 예산 잔량 조회, next_due_at <= now 인 장소 선택
+    P->>DB: 오늘 예산 잔량 조회, next_light_at / next_full_at <= now 인 장소 선택
     P-->>R: 작업 목록 [(place, kind)]
     loop 작업마다, 초당 1회
       R->>S: GET citydata_ppltn 또는 citydata (AREA_CD)
@@ -65,7 +65,7 @@ sequenceDiagram
       R->>R: Provider.mapper → PlaceObservation
       R->>DB: INSERT place_snapshots (같은 observed_at이면 건너뜀)
       R->>DB: UPSERT place_latest, place_forecasts, events
-      R->>DB: UPDATE places.next_due_at, provider_quota.used += 1
+      R->>DB: UPDATE places.next_light_at / next_full_at, provider_quota.used += 1
     end
     R->>DB: INSERT collect_runs
     R->>DB: NOTIFY crowd_now_updates (v1)
@@ -173,15 +173,19 @@ class Provider(Protocol):
 | A. 개발·초기 배포 | 1,000/일 | `SEOUL_ACTIVE_PLACE_LIMIT=20`으로 티어 순 상위 20곳만 light 30분 주기 = 960/일. 나머지 100곳은 시드 정보만 표시("수집 대기") |
 | B. 갤러리 등록 후 | 사실상 무제한(예절: 초당 1회) | 아래 티어 표 |
 
-| 티어 | 장소 수(예) | light(인구+예측) | full(전체) | 일 호출 |
+| 티어 | 장소 수(예) | light(인구+예측) | full(전체) | 중복 제거 후 일 호출 |
 | --- | --- | --- | --- | --- |
-| 1 | 30 (관광특구, 주요 상권, 한강·여의도 등) | 5분 | 10분 | 30×288 + 30×144 = 12,960 |
-| 2 | 50 | 10분 | 30분 | 50×144 + 50×48 = 9,600 |
-| 3 | 40 (고궁, 소규모 공원 등) | 15분 | 60분 | 40×96 + 40×24 = 4,800 |
-| 합계 | 120 | | | 약 27,400/일, 평균 0.32 req/s |
+| 1 | 30 (관광특구, 주요 상권, 한강·여의도 등) | 5분 | 10분 | 30×288 = 8,640 |
+| 2 | 50 | 10분 | 30분 | 50×144 = 7,200 |
+| 3 | 40 (고궁, 소규모 공원 등) | 15분 | 60분 | 40×96 = 3,840 |
+| 합계 | 120 | | | 약 19,680/일, 평균 0.23 req/s |
 
-- 예산은 `provider_quota(provider, hour_start)`에 UTC 시간 버킷으로 기록한다. KST 오늘 사용량과 최근 1시간
-  사용량을 합산해 Planner에 전달하고, Planner는 **남은 예산 ÷ 남은 시간**으로 시간당 허용치를 계산해
+full이 만기인 시각에는 별도 light 호출을 하지 않는다. full 응답이 인구·예측을 포함하므로 위 호출량은
+두 주기의 합이 아니라 호출 시각의 합집합이다.
+
+- 예산은 `provider_quota(provider, hour_start)`에 UTC 시간 버킷으로 기록한다. KST 오늘 사용량은 합산하고,
+  `used_this_hour`는 현재 UTC 정각 버킷 한 행만 읽어 Planner에 전달한다. 현재+직전 버킷 합산은 수집 주기를
+  과도하게 늦추므로 사용하지 않는다. Planner는 **남은 예산 ÷ 남은 시간**으로 시간당 허용치를 계산해
   그 안에서만 작업을 뽑는다. 예산이 부족하면 티어가 낮은 장소부터 주기를 늘린다.
 - 설정값: `SEOUL_DAILY_QUOTA`(기본 1000), `SEOUL_ACTIVE_PLACE_LIMIT`(기본 20, 0이면 전체), `SEOUL_RATE_LIMIT_PER_SEC`(기본 1),
   티어별 주기. 갤러리 등록이 끝나면 환경변수만 바꿔 국면 B로 전환한다.
@@ -215,7 +219,7 @@ class Provider(Protocol):
   24시간 이상 보이지 않으면 종료로 간주한다.
 - **place_hourly_baseline** (v1): 최근 8주 스냅샷을 요일×시간으로 집계. 매일 04:00 KST에 수집기가 재계산.
 - 보존: 스냅샷 90일(이후 삭제, 기준선은 별도 유지). `raw` 컬럼은 개발 환경에서만 채운다.
-  90일 × 27,400건 ≈ 250만 행, jsonb 포함 수 GB 이내로 20GB PVC에 충분하다. 월별 파티셔닝은 필요해질 때 도입한다.
+  90일 × 19,680건 ≈ 177만 행, jsonb 포함 수 GB 이내로 20GB PVC에 충분하다. 월별 파티셔닝은 필요해질 때 도입한다.
 
 ## 7. API 계층
 

@@ -47,6 +47,10 @@ class SeoulCitydataProvider:
     async def close(self) -> None:
         await self.client.close()
 
+    @property
+    def last_request_attempts(self) -> int:
+        return self.client.last_request_attempts
+
 
 def region(provider: SeoulCitydataProvider) -> RegionSeed:
     return provider.region

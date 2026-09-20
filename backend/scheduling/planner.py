@@ -24,7 +24,7 @@ class PlaceSchedule:
 class QuotaState:
     limit: int
     used_today: int
-    used_last_hour: int = 0
+    used_this_hour: int = 0
 
     @property
     def unlimited(self) -> bool:
@@ -51,6 +51,7 @@ class Plan:
     hourly_allowance: float | None
     available_slots: int | None
     quota_remaining: int | None
+    quota_used_today: int
     deferred_count: int
 
 
@@ -94,6 +95,7 @@ class Planner:
             hourly_allowance=allowance,
             available_slots=slots,
             quota_remaining=quota.remaining,
+            quota_used_today=quota.used_today,
             deferred_count=len(candidates) - len(selected),
         )
 
@@ -152,7 +154,7 @@ class Planner:
         midnight = datetime.combine(tomorrow, time.min, tzinfo=self.timezone)
         remaining_hours = max((midnight - local_now).total_seconds() / 3600, 1 / 3600)
         hourly_allowance = remaining / remaining_hours
-        slots = max(0, math.floor(hourly_allowance) - quota.used_last_hour)
+        slots = max(0, math.floor(hourly_allowance) - quota.used_this_hour)
         return hourly_allowance, min(remaining, slots)
 
 
