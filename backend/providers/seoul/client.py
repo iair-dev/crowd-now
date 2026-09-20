@@ -1,9 +1,14 @@
 from urllib.parse import quote
 
 import httpx
+from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 
 class SeoulApiError(RuntimeError):
+    pass
+
+
+class SeoulRetryableError(RuntimeError):
     pass
 
 
@@ -13,11 +18,13 @@ class SeoulApiClient:
         api_key: str,
         http: httpx.AsyncClient | None = None,
         base_url: str = "http://openapi.seoul.go.kr:8088",
+        retry_wait=None,
     ):
         self.api_key = api_key
         self.http = http or httpx.AsyncClient(timeout=30)
         self._owns_http = http is None
         self.base_url = base_url.rstrip("/")
+        self.retry_wait = retry_wait or wait_exponential(multiplier=2, min=2, max=8)
 
     async def close(self) -> None:
         if self._owns_http:
@@ -29,10 +36,8 @@ class SeoulApiClient:
         place = quote(external_code, safe="")
         url = f"{self.base_url}/{key}/json/{service}/1/5/{place}"
         try:
-            response = await self.http.get(url)
-            response.raise_for_status()
-            payload = response.json()
-        except (httpx.HTTPError, ValueError) as error:
+            payload = await self._request(url)
+        except (httpx.HTTPError, SeoulRetryableError, ValueError) as error:
             raise SeoulApiError(f"서울시 API 요청 실패: {error}") from error
         result = self._find_result(payload)
         code = str(result.get("CODE") or "") if result else ""
@@ -40,6 +45,22 @@ class SeoulApiClient:
             message = result.get("MESSAGE") or "알 수 없는 오류"
             raise SeoulApiError(f"서울시 API 오류 {code}: {message}")
         return payload
+
+    async def _request(self, url: str) -> dict:
+        retrying = AsyncRetrying(
+            stop=stop_after_attempt(3),
+            wait=self.retry_wait,
+            retry=retry_if_exception_type((httpx.TransportError, SeoulRetryableError)),
+            reraise=True,
+        )
+        async for attempt in retrying:
+            with attempt:
+                response = await self.http.get(url)
+                if response.status_code == 429 or response.status_code >= 500:
+                    raise SeoulRetryableError(f"HTTP {response.status_code}")
+                response.raise_for_status()
+                return response.json()
+        raise AssertionError("재시도 루프가 결과 없이 종료되었습니다")
 
     @classmethod
     def _find_result(cls, value: object) -> dict | None:
