@@ -1,0 +1,34 @@
+[project]
+name = "crowd-now"
+version = "0.1.0"
+description = "실시간 장소 혼잡도 비교 서비스"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "httpx>=0.28,<1",
+  "psycopg[binary,pool]>=3.2,<4",
+  "pydantic-settings>=2.8,<3",
+  "tenacity>=9,<10",
+  "uvicorn>=0.34,<1",
+]
+
+[dependency-groups]
+dev = [
+  "openpyxl>=3.1,<4",
+  "pytest>=8,<10",
+  "pytest-asyncio>=0.25,<2",
+  "respx>=0.22,<1",
+  "ruff>=0.11,<1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

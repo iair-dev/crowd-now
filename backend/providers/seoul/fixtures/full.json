@@ -1,0 +1,51 @@
+{
+  "CITYDATA": {
+    "AREA_NM": "광화문·덕수궁",
+    "AREA_CD": "POI008",
+    "LIVE_PPLTN_STTS": [
+      {
+        "AREA_CONGEST_LVL": "약간 붐빔",
+        "AREA_CONGEST_MSG": "이동 시 다소 불편할 수 있습니다.",
+        "AREA_PPLTN_MIN": "18,000",
+        "AREA_PPLTN_MAX": "20,000",
+        "PPLTN_TIME": "2026-09-20 18:05",
+        "FCST_PPLTN": []
+      }
+    ],
+    "ROAD_TRAFFIC_STTS": {
+      "AVG_ROAD_DATA": {"ROAD_TRAFFIC_IDX": "서행", "ROAD_TRAFFIC_SPD": "18.4", "ROAD_MSG": "일부 구간 서행", "ROAD_TRFFIC_TIME": "2026-09-20 18:00"}
+    },
+    "WEATHER_STTS": [
+      {
+        "TEMP": "27.3",
+        "SENSIBLE_TEMP": "29.1",
+        "HUMIDITY": "61",
+        "WIND_SPD": "2.1",
+        "PRECPT_TYPE": "없음",
+        "UV_INDEX_LVL": "높음",
+        "PM10": "21",
+        "PM10_INDEX": "좋음",
+        "PM25": "12",
+        "PM25_INDEX": "좋음",
+        "AIR_IDX": "좋음",
+        "WEATHER_TIME": "2026-09-20 18:00",
+        "FCST24HOURS": [{"FCST_DT": "2026-09-20 19:00", "TEMP": "26", "PRECPT_PROB": "10", "SKY_STTS": "맑음"}]
+      }
+    ],
+    "PRK_STTS": [
+      {"PRK_CD": "P1", "PRK_NM": "세종로 공영주차장", "CPCTY": "1260", "CUR_PRK_CNT": "1042", "CUR_PRK_TIME": "2026-09-20 18:03", "PAY_YN": "Y", "LAT": "37.573", "LNG": "126.975"}
+    ],
+    "SUB_STTS": [
+      {"SUB_STN_NM": "광화문", "SUB_STN_LINE": "5호선", "SUB_DETAIL": [{"SUB_ROUTE_NM": "방화행", "SUB_DIR": "상행", "SUB_ARVL_MSG": "2분 후 도착", "SUB_ARVTIME": "120"}]}
+    ],
+    "BUS_STN_STTS": [
+      {"BUS_STN_NM": "광화문", "BUS_ARS_ID": "01120", "BUS_DETAIL": [{"RTE_NM": "7016", "BUS_ARVL_MSG": "3분 후"}]}
+    ],
+    "SBIKE_STTS": [
+      {"SBIKE_SPOT_ID": "115", "SBIKE_SPOT_NM": "사루비아 빌딩 앞", "SBIKE_PARKING_CNT": "12", "SBIKE_RACK_CNT": "20", "SBIKE_X": "37.571", "SBIKE_Y": "126.976"}
+    ],
+    "EVENT_STTS": [
+      {"EVENT_NM": "광화문 문화행사", "EVENT_PERIOD": "2026-09-19~2026-09-21", "EVENT_PLACE": "광화문광장", "EVENT_X": "126.977", "EVENT_Y": "37.572", "PAY_YN": "무료", "URL": "https://example.com/event"}
+    ]
+  }
+}

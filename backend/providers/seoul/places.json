@@ -1,0 +1,35 @@
+{
+  "prototype": true,
+  "note": "공식 120장소 엑셀을 scripts/seed-from-xlsx.py로 변환하면 이 파일을 교체합니다.",
+  "region": {
+    "code": "seoul",
+    "name": "서울",
+    "name_en": "Seoul",
+    "center": {"lat": 37.5665, "lng": 126.978},
+    "zoom": 11,
+    "capabilities": [
+      "crowd",
+      "forecast",
+      "demographics",
+      "traffic",
+      "parking",
+      "transit",
+      "bike",
+      "weather",
+      "air",
+      "events"
+    ],
+    "attribution": "서울 열린데이터광장 · 서울시 실시간 도시데이터"
+  },
+  "places": [
+    {
+      "external_code": "광화문·덕수궁",
+      "name": "광화문·덕수궁",
+      "name_en": "Gwanghwamun & Deoksugung",
+      "category": "heritage",
+      "lat": 37.5723,
+      "lng": 126.9769,
+      "tier": 1
+    }
+  ]
+}

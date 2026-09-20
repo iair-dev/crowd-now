@@ -1,0 +1,13 @@
+{
+  "name": "crowd-now",
+  "private": true,
+  "scripts": {
+    "dev:api": "uv run uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload",
+    "migrate": "uv run python -m backend.cli migrate",
+    "seed": "uv run python -m backend.cli seed-places --provider seoul",
+    "export:openapi": "uv run python -m backend.cli export-openapi",
+    "test": "uv run pytest -q",
+    "lint": "uv run ruff check .",
+    "format": "uv run ruff format ."
+  }
+}

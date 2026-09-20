@@ -1,0 +1,178 @@
+# 04. API 명세
+
+기본 경로 `/api/v1`. 모든 응답은 `application/json; charset=utf-8`, snake_case, 시각은 `+09:00` ISO 8601.
+읽기 API는 인증이 없다. FastAPI가 OpenAPI 문서를 자동 생성하며(`/docs`는 개발 환경에서만),
+프론트 타입은 그 스키마에서 생성한다.
+
+## 공통
+
+### 오류 형식
+```json
+{ "error": { "code": "not_found", "message": "장소를 찾을 수 없습니다." } }
+```
+| HTTP | code | 상황 |
+| --- | --- | --- |
+| 400 | `invalid_parameter` | 잘못된 쿼리 값 |
+| 401 | `unauthorized` | admin 경로에 Bearer 누락/불일치 |
+| 404 | `not_found` | 지역·장소 없음 |
+| 429 | `rate_limited` | (v1, Traefik 미들웨어) |
+| 503 | `unavailable` | DB 연결 불가 |
+
+### 캐시
+- 목록·랭킹·상세: `ETag` + `Cache-Control: public, max-age=30`. `If-None-Match` 일치 시 `304`.
+- health, config, admin: `Cache-Control: no-store`.
+
+### 신선도 객체 (여러 응답에 공통)
+```json
+{ "observed_at": "2026-09-20T14:05:00+09:00", "collected_at": "2026-09-20T14:06:12+09:00",
+  "age_seconds": 187, "status": "fresh" }
+```
+`status`: `fresh | stale | unavailable` (판정 규칙은 02-architecture 5.3).
+
+## 엔드포인트
+
+### `GET /health`
+운영 상태. 프로브와 사람이 함께 쓴다. `degraded`도 200.
+```json
+{
+  "status": "ok",
+  "db": "ok",
+  "providers": {
+    "seoul_citydata": {
+      "last_success_at": "2026-09-20T14:06:12+09:00", "lag_seconds": 72,
+      "quota": { "day": "2026-09-20", "used": 412, "limit": 1000 },
+      "circuit": "closed"
+    }
+  },
+  "version": "a1b2c3d"
+}
+```
+
+### `GET /config`
+프론트 런타임 설정. 이미지 재빌드 없이 키·기본 지역을 바꾸기 위해 존재한다.
+```json
+{ "map": { "provider": "kakao", "app_key": "..." }, "default_region": "seoul",
+  "refresh_interval_seconds": 60, "features": { "sse": false, "baseline": false } }
+```
+
+### `GET /regions`
+```json
+{ "items": [ { "code": "seoul", "name": "서울", "name_en": "Seoul",
+  "center": { "lat": 37.5665, "lng": 126.9780 }, "default_zoom": 11,
+  "capabilities": ["crowd","forecast","traffic","parking","transit","bike","weather","air","events"],
+  "attribution": "서울 열린데이터광장 · 서울시 실시간 도시데이터",
+  "place_count": 120, "freshness": { "...": "지역 내 최신 관측 기준" } } ] }
+```
+
+### `GET /regions/{code}/places`
+지도·목록의 단일 데이터 소스. 장소 + 최신 발췌.
+
+| 쿼리 | 값 | 기본 |
+| --- | --- | --- |
+| `category` | `tourist_zone,park` (복수 콤마) | 전체 |
+| `crowd_level` | `1,2` | 전체 |
+| `sort` | `least_crowded` / `most_crowded` / `name` | `least_crowded` |
+| `q` | 장소명 부분 일치 | |
+
+`unavailable` 장소는 정렬과 무관하게 뒤로 보낸다.
+```json
+{
+  "region": "seoul", "generated_at": "2026-09-20T14:07:00+09:00",
+  "items": [
+    { "id": 14, "external_code": "POI014", "name": "홍대 관광특구", "category": "tourist_zone",
+      "lat": 37.5563, "lng": 126.9236, "tier": 1,
+      "crowd": { "level": 3, "label": "약간 붐빔", "ppltn_min": 24000, "ppltn_max": 26000 },
+      "summary": { "temp": 27.3, "sensible_temp": 29.1, "pm10_level": "좋음", "traffic_level": 2,
+                   "parking_free": 118, "event_count": 2 },
+      "freshness": { "observed_at": "...", "collected_at": "...", "age_seconds": 187, "status": "fresh" } }
+  ]
+}
+```
+
+### `GET /places/{id}`
+상세 화면 한 번 호출. `capabilities`에 없는 항목은 키 자체를 생략한다.
+```json
+{
+  "place": { "id": 14, "region": "seoul", "external_code": "POI014", "name": "홍대 관광특구",
+             "name_en": "Hongdae Special Tourist Zone", "category": "tourist_zone",
+             "lat": 37.5563, "lng": 126.9236, "tier": 1 },
+  "crowd": { "level": 3, "label": "약간 붐빔", "message": "사람이 몰려 있을 가능성이 크고 ...",
+             "ppltn_min": 24000, "ppltn_max": 26000,
+             "freshness": { "...": "" } },
+  "demographics": { "male_rate": 41.2, "female_rate": 58.8,
+                    "age_rates": { "0": 0.4, "10": 6.1, "20": 43.0, "30": 22.5, "40": 12.0, "50": 8.8, "60": 4.9, "70": 2.3 },
+                    "resident_rate": 18.0, "non_resident_rate": 82.0, "replaced": false },
+  "forecasts": [ { "at": "2026-09-20T15:00:00+09:00", "level": 3, "label": "약간 붐빔", "ppltn_min": 26000, "ppltn_max": 28000 } ],
+  "baseline": { "avg_level": 2.6, "median_ppltn": 21000, "relative": "busier", "sample_count": 31 },
+  "weather": { "temp": 27.3, "sensible_temp": 29.1, "humidity": 61, "precip_type": "없음", "precip_msg": "...",
+               "uv_level": "높음", "sunset": "18:31", "observed_at": "...",
+               "hourly": [ { "at": "2026-09-20T15:00:00+09:00", "temp": 28, "precip_chance": 10, "sky": "맑음" } ] },
+  "air": { "pm10": 21, "pm10_level": "좋음", "pm25": 12, "pm25_level": "좋음", "index_label": "좋음" },
+  "traffic": { "level": 2, "label": "서행", "avg_speed_kmh": 19.4, "message": "...", "observed_at": "..." },
+  "parking": { "total_capacity": 640, "total_occupied": 522,
+               "lots": [ { "name": "홍대 공영주차장", "capacity": 220, "occupied": 201, "paid": true, "observed_at": "...", "lat": 0, "lng": 0 } ] },
+  "transit": { "subway": [ { "station": "홍대입구", "line": "2호선",
+                             "arrivals": [ { "route": "성수행", "direction": "내선", "message": "2분 후 도착" } ] } ],
+               "bus": [ { "stop": "홍대입구역", "ars_id": "14015", "arrivals": [ { "route": "273", "message": "3분 후" } ] } ] },
+  "bike": { "total_parked": 37, "stations": [ { "name": "홍대입구역 2번출구", "parked": 12, "racks": 20, "lat": 0, "lng": 0 } ] },
+  "events": [ { "name": "홍대 버스킹 페스티벌", "period_text": "2026-09-19~2026-09-21", "starts_on": "2026-09-19",
+                "ends_on": "2026-09-21", "venue": "걷고싶은거리", "is_free": true, "url": "https://...", "thumbnail_url": "https://..." } ],
+  "attribution": "서울 열린데이터광장 · 서울시 실시간 도시데이터"
+}
+```
+`baseline`은 v1 기능이며 그 전까지는 `null`. `relative`는 `quieter | similar | busier`.
+
+### `GET /places/{id}/history`
+| 쿼리 | 값 | 기본 |
+| --- | --- | --- |
+| `hours` | 1~168 | 24 |
+| `step` | `raw` / `hour` | `raw` (`hours` > 48이면 강제 `hour`) |
+```json
+{ "place_id": 14, "from": "...", "to": "...",
+  "points": [ { "at": "2026-09-19T14:05:00+09:00", "level": 2, "ppltn_min": 15000, "ppltn_max": 17000 } ] }
+```
+
+### `GET /regions/{code}/rankings`
+| 쿼리 | 값 | 기본 |
+| --- | --- | --- |
+| `kind` | `least_crowded` / `most_crowded` / `with_events` / `rising` (v1) | 필수 |
+| `category` | 콤마 복수 | 전체 |
+| `limit` | 1~50 | 10 |
+
+`fresh` 상태 장소만 대상으로 한다. `rising`은 1시간 전 스냅샷 대비 level 상승분으로 정렬.
+```json
+{ "kind": "least_crowded", "generated_at": "...",
+  "items": [ { "rank": 1, "id": 77, "name": "서울숲공원", "category": "park",
+               "crowd": { "level": 1, "label": "여유", "ppltn_min": 3000, "ppltn_max": 3500 },
+               "event_count": 0, "freshness": { "...": "" } } ] }
+```
+
+### `GET /stream?region=seoul` (v1)
+Server-Sent Events. 이벤트 종류:
+```
+event: snapshot
+data: {"place_id":14,"level":3,"label":"약간 붐빔","observed_at":"..."}
+
+event: heartbeat
+data: {"at":"..."}
+```
+30초 heartbeat. 클라이언트 재접속 시 `Last-Event-ID`는 지원하지 않으며, 재접속 후 목록 API를 한 번 다시 부른다.
+
+### `POST /admin/collect`
+헤더 `Authorization: Bearer <ADMIN_SECRET>`. 예산을 소비하므로 응답에 사용량을 돌려준다.
+```json
+// 요청
+{ "provider": "seoul_citydata", "kind": "full", "place_ids": [14, 77] }   // place_ids 생략 = 만기 장소 전체
+// 응답 202
+{ "run_id": 918, "requested": 2, "quota": { "used": 414, "limit": 1000 } }
+```
+
+### `POST /admin/baseline/recompute` (v1)
+기준선 재계산을 즉시 실행. 응답 `202 { "run_id": 919 }`.
+
+## Pydantic 스키마 이름 (backend/api/schemas.py)
+
+`Freshness`, `CrowdState`, `PlaceSummary`, `PlaceListResponse`, `PlaceDetail`, `ForecastPoint`, `Baseline`,
+`WeatherBlock`, `AirBlock`, `TrafficBlock`, `ParkingBlock`, `TransitBlock`, `BikeBlock`, `EventItem`,
+`HistoryResponse`, `RankingResponse`, `RegionSummary`, `HealthResponse`, `ConfigResponse`, `CollectRequest`, `ErrorResponse`.
+프론트 타입은 `npm run gen:api`(openapi-typescript)로 `frontend/src/api/schema.d.ts`에 생성한다.
