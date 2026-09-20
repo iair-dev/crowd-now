@@ -7,7 +7,7 @@ export interface CrowdToken {
   label: string;
   short: string;
   icon: string;
-  /** 마커·점 등 채움색으로 쓰는 CSS 변수 */
+  /** 마커·점 등 채움색으로 쓰는 CSS 변수. 글자에는 text 토큰을 쓴다 */
   color: string;
   bg: string;
   text: string;
@@ -22,7 +22,7 @@ const TOKENS: Record<CrowdLevel, CrowdToken> = {
     icon: '○',
     color: 'var(--color-crowd-1)',
     bg: 'bg-crowd-1/15',
-    text: 'text-crowd-1',
+    text: 'text-crowd-1-ink',
     description: '여유롭게 이동할 수 있어요',
   },
   2: {
@@ -32,7 +32,7 @@ const TOKENS: Record<CrowdLevel, CrowdToken> = {
     icon: '◔',
     color: 'var(--color-crowd-2)',
     bg: 'bg-crowd-2/20',
-    text: 'text-crowd-2',
+    text: 'text-crowd-2-ink',
     description: '사람이 있지만 불편하지 않아요',
   },
   3: {
@@ -42,7 +42,7 @@ const TOKENS: Record<CrowdLevel, CrowdToken> = {
     icon: '◑',
     color: 'var(--color-crowd-3)',
     bg: 'bg-crowd-3/20',
-    text: 'text-crowd-3',
+    text: 'text-crowd-3-ink',
     description: '이동할 때 다소 불편할 수 있어요',
   },
   4: {
@@ -52,7 +52,7 @@ const TOKENS: Record<CrowdLevel, CrowdToken> = {
     icon: '●',
     color: 'var(--color-crowd-4)',
     bg: 'bg-crowd-4/20',
-    text: 'text-crowd-4',
+    text: 'text-crowd-4-ink',
     description: '사람이 많아 이동이 어려워요',
   },
 };
