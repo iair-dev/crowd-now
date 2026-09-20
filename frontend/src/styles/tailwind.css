@@ -1,0 +1,92 @@
+@import 'tailwindcss';
+
+/* 혼잡도 4단계와 표면 색을 한 곳에서 정의한다. 색만으로 구분하지 않도록
+   화면에서는 항상 라벨과 아이콘을 함께 쓴다. */
+@theme {
+  --color-crowd-1: oklch(0.72 0.15 155);
+  --color-crowd-2: oklch(0.79 0.15 85);
+  --color-crowd-3: oklch(0.72 0.17 55);
+  --color-crowd-4: oklch(0.63 0.21 25);
+  --color-crowd-none: oklch(0.72 0.02 260);
+
+  --color-surface: oklch(0.99 0.003 260);
+  --color-surface-raised: oklch(1 0 0);
+  --color-surface-sunken: oklch(0.96 0.006 260);
+  --color-line: oklch(0.9 0.008 260);
+  --color-ink: oklch(0.25 0.02 260);
+  --color-ink-muted: oklch(0.52 0.02 260);
+  --color-accent: oklch(0.55 0.16 250);
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    @theme {
+      --color-surface: oklch(0.2 0.015 260);
+      --color-surface-raised: oklch(0.25 0.018 260);
+      --color-surface-sunken: oklch(0.17 0.014 260);
+      --color-line: oklch(0.33 0.018 260);
+      --color-ink: oklch(0.95 0.008 260);
+      --color-ink-muted: oklch(0.72 0.015 260);
+      --color-accent: oklch(0.72 0.14 250);
+      --color-crowd-1: oklch(0.7 0.15 155);
+      --color-crowd-2: oklch(0.78 0.14 85);
+      --color-crowd-3: oklch(0.72 0.16 55);
+      --color-crowd-4: oklch(0.68 0.19 25);
+      --color-crowd-none: oklch(0.55 0.02 260);
+    }
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-family:
+      'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic',
+      system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-wrap: anywhere;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer utilities {
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      var(--color-surface-sunken) 25%,
+      var(--color-line) 50%,
+      var(--color-surface-sunken) 75%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.4s infinite;
+  }
+
+  @keyframes shimmer {
+    to {
+      background-position: -200% 0;
+    }
+  }
+}

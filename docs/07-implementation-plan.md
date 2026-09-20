@@ -44,6 +44,8 @@
 
 ## 2. API
 
+2-1~2-9 구현 완료. 120장소 합성 데이터에서 목록 p95 5.8ms, 상세 2.2ms로 측정했다.
+
 | # | 작업 |
 | --- | --- |
 | 2-1 | `api/schemas.py` (04-api-spec.md 스키마), `api/errors.py` 오류 형식 |
@@ -62,6 +64,9 @@
 - `unavailable` 장소가 정렬 뒤로 가고 `freshness.status`가 규칙대로 나온다.
 
 ## 3. 웹 MVP
+
+3-1~3-10 구현 완료. Kakao 지도 키가 없으면 좌표 분포 화면으로 대체된다(`PlotMap`).
+호스트에 Node.js가 없어 `scripts/node.sh`가 컨테이너로 npm을 실행한다.
 
 | # | 작업 |
 | --- | --- |

@@ -5,57 +5,60 @@
 첫 지역은 서울(서울시 실시간 도시데이터)이고, 지역·데이터 소스를 플러그인 방식으로 늘려
 **여러 지역의 혼잡도 정보를 다루는 플랫폼**으로 확장합니다.
 
-> **현재 상태: 데이터 파이프라인 프로토타입.** 구현 계획 1-1~1-12(설정, 마이그레이션,
-> 서울 Provider·매퍼, 예산 기반 Planner·Runner, 스냅샷 저장, Collector 루프, 보존 작업)를 구현했습니다.
-> 샘플키 모드에서는 광화문·덕수궁 한 곳을 수집할 수 있습니다. 공식 엑셀 기반 120장소 시드와 웹 UI는
-> 다음 단계입니다.
+> **현재 상태: MVP 동작.** 구현 계획 1~3단계(수집 파이프라인, 읽기 API, 웹 화면)를 구현했습니다.
+> 지도·목록·상세·랭킹이 동작하고 서울 실키로 수집이 됩니다. 남은 것은 공식 엑셀 기반
+> 120장소 시드와 4단계 배포입니다.
 > 서비스명 `crowd-now`는 가칭이며 저장소명·이미지명·도메인(`crowd.iair.dev`)에만 쓰이므로
 > 바꾸기 쉽습니다.
 
-## 프로토타입 실행
+## 실행
 
-Python 3.12와 [uv](https://docs.astral.sh/uv/)가 필요합니다. 인증키가 없으면 서울시 샘플키를
-사용하며 광화문·덕수궁 한 곳만 조회합니다.
+Python 3.12와 [uv](https://docs.astral.sh/uv/)가 필요합니다. 화면까지 보려면 Node.js 22도 필요한데,
+호스트에 없으면 `scripts/node.sh`가 컨테이너로 대신 실행합니다.
 
 ```bash
+cp .env.example .env          # DATABASE_URL과 SEOUL_OPENAPI_KEY를 채웁니다
 uv sync
-uv run pytest -q
-uv run ruff check .
-
-# 실제 서울시 light/full 응답 조회 후 정규화 결과 확인
-uv run python -m backend.cli fetch-once
-uv run python -m backend.cli fetch-once --full
-
-# PostgreSQL을 준비하고 .env의 DATABASE_URL을 설정한 뒤
 uv run python -m backend.cli migrate
 uv run python -m backend.cli seed-places --provider seoul
 
-# 한 번 저장해 본 뒤 30초 주기 Collector 실행
-uv run python -m backend.cli collect-once --kind light --limit 1
-uv run python -m backend.collector
+# 화면 빌드 (호스트에 Node.js가 있으면 npm --prefix frontend 로 바꿔도 됩니다)
+./scripts/node.sh npm install
+./scripts/node.sh npm run build
 
-# DB에 기록된 최근 Collector 성공 확인(기본 허용 지연 120분)
-uv run python -m backend.cli healthcheck
-
-# 최소 API: /api/v1/health, /api/v1/config, /docs
-uv run uvicorn backend.main:app --reload
+# API + 화면을 한 프로세스로 띄웁니다
+uv run uvicorn backend.main:app --port 8000
 ```
 
-`provider_quota`가 일 단위에서 시간 단위 스키마로 바뀌었습니다. 초기 프로토타입의 `0001_init`을 이미
-적용한 로컬 DB는 저장할 데이터가 없을 때 `crowd_now` 스키마를 삭제한 뒤 마이그레이션을 다시 적용해야 합니다.
+`http://127.0.0.1:8000`에서 화면이 열립니다. API 문서는 `/docs`입니다.
 
-현재 `places.json`은 샘플키 검증용 장소 한 곳만 담은 프로토타입 시드입니다. 공식 120장소 엑셀에
-좌표 열을 채운 뒤 아래 명령으로 전체 시드를 생성합니다.
+수집은 별도 프로세스입니다.
 
 ```bash
-uv run python scripts/seed-from-xlsx.py /path/to/seoul-places.xlsx
+uv run python -m backend.cli collect-once --kind full --limit 1   # 한 번만
+uv run python -m backend.collector                                # 30초 주기 루프
+uv run python -m backend.cli healthcheck                          # 최근 성공 확인
 ```
+
+### 화면 개발
+
+터미널 두 개로 나눠 씁니다. Vite 개발 서버가 `/api`를 FastAPI로 넘깁니다.
+
+```bash
+uv run uvicorn backend.main:app --port 8000 --reload
+NODE_PORTS=5173 ./scripts/node.sh npm run dev
+```
+
+인증키가 없으면 서울시 샘플키로 광화문·덕수궁 한 곳만 조회됩니다.
+Kakao 지도 키(`KAKAO_MAP_APP_KEY`)가 없으면 지도 대신 좌표 분포로 표시하며, 나머지 기능은 그대로 동작합니다.
 
 ## 테스트
 
 ```bash
-uv run pytest -q                      # 단위 테스트. DB 없이 동작
+uv run pytest -q                      # 백엔드 단위 테스트. DB 없이 동작
 uv run ruff check .
+./scripts/node.sh npm test            # 화면 단위·렌더링 테스트
+./scripts/node.sh npm run lint
 
 # 저장 트랜잭션까지 실제 PostgreSQL로 검증하려면 빈 테스트 DB를 가리킵니다.
 # 이 DB의 crowd_now 스키마는 매 실행마다 삭제·재생성되므로 개발용 DB를 넣지 마세요.
@@ -87,7 +90,7 @@ HTTP 예외의 URL에 포함된 서울시 인증키는 저장·로그 전에 `**
 | 수집기 | 같은 코드베이스의 별도 프로세스 (`python -m backend.collector`) | API와 분리해 독립 배포·재시작 |
 | DB | PostgreSQL 18 (공용 인스턴스, 전용 스키마 `crowd_now`) | 로컬 `iair-postgres`, 운영 `postgres.database.svc` |
 | 프론트엔드 | React 19, TypeScript, Vite 7, TanStack Query, react-router, Tailwind CSS 4, Recharts | 지도: Kakao Maps JS SDK (교체 가능하게 캡슐화) |
-| 배포 | 단일 Docker 이미지(arm64) → OCIR → ArgoCD → k3s, `crowd.iair.dev` | [infra/oracle](../../infra/oracle/README.md) 패턴 그대로 |
+| 배포 | 단일 Docker 이미지(arm64) → OCIR → ArgoCD → k3s, `crowd.iair.dev` | [infra/oracle](../../infra/oracle/README.md) 패턴 그대로. 아직 미구성 |
 | 테스트 | pytest(+respx 픽스처), Vitest, Playwright | |
 
 ## 주요 결정 사항

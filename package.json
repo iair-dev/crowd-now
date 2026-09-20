@@ -4,13 +4,18 @@
   "scripts": {
     "dev:api": "uv run uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload",
     "dev:collector": "uv run python -m backend.collector",
+    "dev:web": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "start": "uv run uvicorn backend.main:app --host 127.0.0.1 --port 8000",
     "migrate": "uv run python -m backend.cli migrate",
     "seed": "uv run python -m backend.cli seed-places --provider seoul",
     "collect:once": "uv run python -m backend.cli collect-once",
     "healthcheck": "uv run python -m backend.cli healthcheck",
-    "export:openapi": "uv run python -m backend.cli export-openapi",
+    "export:openapi": "uv run python -m backend.cli export-openapi --output openapi.json",
+    "gen:api": "npm run export:openapi && npm --prefix frontend run gen:api",
     "test": "uv run pytest -q",
-    "lint": "uv run ruff check .",
+    "test:web": "npm --prefix frontend run test",
+    "lint": "uv run ruff check . && npm --prefix frontend run lint",
     "format": "uv run ruff format ."
   }
 }
