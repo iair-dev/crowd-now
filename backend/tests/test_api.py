@@ -1,16 +1,226 @@
+"""API 엔드포인트 테스트.
+
+health·config는 DB 없이 돌고, 데이터 엔드포인트는 TEST_DATABASE_URL이 있을 때
+실제 PostgreSQL에 시드와 스냅샷을 넣고 검증한다.
+"""
+
+from datetime import UTC, datetime, timedelta
+
 import httpx
+import pytest
 
 from backend.config import Settings
+from backend.domain.models import EventItem, Forecast, PlaceObservation
 from backend.main import create_app
+from backend.repositories.snapshots import SnapshotRepository
+from backend.tests.conftest import TEST_DSN, requires_db
 
 
-async def test_prototype_health_and_config():
-    settings = Settings(_env_file=None, kakao_map_app_key="public-key")
-    transport = httpx.ASGITransport(app=create_app(settings))
+def settings(**overrides) -> Settings:
+    values = {
+        "_env_file": None,
+        "kakao_map_app_key": "public-key",
+        "seoul_light_interval_min": "30,30,30",
+    }
+    values.update(overrides)
+    return Settings(**values)
+
+
+async def call(app, path, **kwargs):
+    transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        health = await client.get("/api/v1/health")
-        config = await client.get("/api/v1/config")
+        return await client.get(path, **kwargs)
 
-    assert health.status_code == 200
-    assert health.json()["providers"]["seoul_citydata"]["mode"] == "sample"
-    assert config.json()["map"] == {"provider": "kakao", "app_key": "public-key"}
+
+async def test_config_exposes_runtime_values():
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_app(settings())), base_url="http://test"
+    ) as client:
+        response = await client.get("/api/v1/config")
+
+    assert response.status_code == 200
+    assert response.json()["map"] == {"provider": "kakao", "app_key": "public-key"}
+    assert response.headers["cache-control"] == "no-store"
+
+
+async def test_health_reports_down_without_database():
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_app(settings())), base_url="http://test"
+    ) as client:
+        response = await client.get("/api/v1/health")
+
+    payload = response.json()
+    assert response.status_code == 200
+    assert payload["db"] == "down"
+    assert payload["providers"]["seoul_citydata"]["mode"] == "sample"
+
+
+async def test_unknown_api_path_returns_error_body():
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_app(settings())), base_url="http://test"
+    ) as client:
+        response = await client.get("/api/v1/nope")
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
+
+
+async def test_admin_is_hidden_without_secret():
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_app(settings())), base_url="http://test"
+    ) as client:
+        response = await client.post("/api/v1/admin/collect", json={"kind": "light", "limit": 1})
+
+    assert response.status_code == 404
+
+
+async def test_admin_rejects_wrong_token():
+    app = create_app(settings(admin_secret="topsecret"))
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/api/v1/admin/collect",
+            json={"kind": "light", "limit": 1},
+            headers={"authorization": "Bearer wrong"},
+        )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+@pytest.fixture
+def api_app(clean_database, seeded_place):
+    app = create_app(settings(database_url=TEST_DSN))
+    return app, seeded_place
+
+
+def observation(observed_at, *, level=2, label="보통", detail=False, events=(), forecasts=()):
+    return PlaceObservation(
+        observed_at=observed_at,
+        crowd_level=level,
+        crowd_label=label,
+        crowd_message="지금은 보통입니다",
+        ppltn_min=1000,
+        ppltn_max=1500,
+        demographics={"male_rate": 48.0, "female_rate": 52.0, "age_rates": {"20": 30.0}},
+        weather={"temp": 21.5, "sensible_temp": 20.8, "hourly": []} if detail else None,
+        air={"pm10": 20.0, "pm10_level": "좋음"} if detail else None,
+        traffic={"level": 2, "label": "서행"} if detail else None,
+        parking={"realtime_count": 1, "total_capacity": 100, "total_occupied": 40, "lots": []}
+        if detail
+        else None,
+        transit={"subway": [], "bus": []} if detail else None,
+        bike={"total_parked": 5, "stations": []} if detail else None,
+        forecasts=list(forecasts),
+        events=list(events),
+    )
+
+
+@requires_db
+async def test_places_list_returns_latest_and_supports_conditional_request(api_app):
+    app, place_id = api_app
+    moment = datetime.now(UTC).replace(second=0, microsecond=0)
+    from backend.db import Database
+
+    database = Database(TEST_DSN, min_size=1, max_size=2)
+    database.open()
+    SnapshotRepository(database).save(place_id, "light", observation(moment), collected_at=moment)
+    database.close()
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        first = await client.get("/api/v1/regions/seoul/places")
+        again = await client.get(
+            "/api/v1/regions/seoul/places", headers={"if-none-match": first.headers["etag"]}
+        )
+
+    payload = first.json()
+    assert first.status_code == 200
+    assert payload["total"] == 1
+    item = payload["items"][0]
+    assert item["crowd"]["label"] == "보통"
+    assert item["freshness"]["status"] == "fresh"
+    assert again.status_code == 304
+
+
+@requires_db
+async def test_place_detail_and_history(api_app):
+    app, place_id = api_app
+    moment = datetime.now(UTC).replace(second=0, microsecond=0)
+    from backend.db import Database
+
+    database = Database(TEST_DSN, min_size=1, max_size=2)
+    database.open()
+    repository = SnapshotRepository(database)
+    repository.save(
+        place_id,
+        "full",
+        observation(
+            moment - timedelta(minutes=10),
+            detail=True,
+            forecasts=[Forecast(moment + timedelta(hours=1), 3, "약간 붐빔", 2000, 2500)],
+            events=[EventItem("key-1", "광화문 행사", venue="광장")],
+        ),
+        collected_at=moment - timedelta(minutes=10),
+    )
+    # 실제 light 응답에도 예측이 함께 오므로 같은 예측을 다시 넣는다.
+    repository.save(
+        place_id,
+        "light",
+        observation(
+            moment,
+            level=1,
+            label="여유",
+            forecasts=[Forecast(moment + timedelta(hours=1), 3, "약간 붐빔", 2000, 2500)],
+        ),
+        collected_at=moment,
+    )
+    database.close()
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        detail = await client.get(f"/api/v1/places/{place_id}")
+        history = await client.get(f"/api/v1/places/{place_id}/history?hours=24")
+        missing = await client.get("/api/v1/places/999999")
+
+    payload = detail.json()
+    assert detail.status_code == 200
+    assert payload["crowd"]["label"] == "여유"
+    assert payload["weather"]["temp"] == 21.5
+    assert payload["parking"]["total_capacity"] == 100
+    assert len(payload["forecasts"]) == 1
+    assert payload["events"][0]["name"] == "광화문 행사"
+    assert payload["attribution"]
+    assert len(history.json()["points"]) == 2
+    assert missing.status_code == 404
+
+
+@requires_db
+async def test_rankings_and_filters(api_app):
+    app, place_id = api_app
+    moment = datetime.now(UTC).replace(second=0, microsecond=0)
+    from backend.db import Database
+
+    database = Database(TEST_DSN, min_size=1, max_size=2)
+    database.open()
+    SnapshotRepository(database).save(
+        place_id, "light", observation(moment, level=1, label="여유"), collected_at=moment
+    )
+    database.close()
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        ranking = await client.get("/api/v1/regions/seoul/rankings?kind=least_crowded")
+        filtered = await client.get("/api/v1/regions/seoul/places?crowd_level=4")
+        by_category = await client.get("/api/v1/regions/seoul/places?category=heritage")
+        bad_sort = await client.get("/api/v1/regions/seoul/places?sort=nope")
+        unknown_region = await client.get("/api/v1/regions/busan/places")
+        regions = await client.get("/api/v1/regions")
+
+    assert ranking.json()["items"][0]["crowd"]["level"] == 1
+    assert filtered.json()["total"] == 0
+    assert by_category.json()["total"] == 1
+    assert bad_sort.status_code == 400
+    assert unknown_region.status_code == 404
+    assert regions.json()["items"][0]["place_count"] == 1

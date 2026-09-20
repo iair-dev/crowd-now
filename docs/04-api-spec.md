@@ -1,6 +1,6 @@
 # 04. API 명세
 
-기본 경로 `/api/v1`. 모든 응답은 `application/json; charset=utf-8`, snake_case, 시각은 `+09:00` ISO 8601.
+기본 경로 `/api/v1`. 아래는 구현된 응답과 일치한다(2026-09-21 기준). 모든 응답은 `application/json; charset=utf-8`, snake_case, 시각은 `+09:00` ISO 8601.
 읽기 API는 인증이 없다. FastAPI가 OpenAPI 문서를 자동 생성하며(`/docs`는 개발 환경에서만),
 프론트 타입은 그 스키마에서 생성한다.
 
@@ -20,6 +20,9 @@
 
 ### 캐시
 - 목록·랭킹·상세: `ETag` + `Cache-Control: public, max-age=30`. `If-None-Match` 일치 시 `304`.
+- ETag는 응답 본문에서 요청마다 달라지는 값(`generated_at`, `age_seconds`)을 뺀 뒤 해시한다.
+  그대로 해시하면 데이터가 같아도 매번 새 ETag가 나와 304가 동작하지 않는다.
+  신선도 단계(`status`)는 해시에 포함해 fresh에서 stale로 바뀌면 새 응답을 받게 한다.
 - health, config, admin: `Cache-Control: no-store`.
 
 ### 신선도 객체 (여러 응답에 공통)
@@ -77,7 +80,7 @@
 `unavailable` 장소는 정렬과 무관하게 뒤로 보낸다.
 ```json
 {
-  "region": "seoul", "generated_at": "2026-09-20T14:07:00+09:00",
+  "region": "seoul", "generated_at": "2026-09-20T14:07:00+09:00", "total": 120,
   "items": [
     { "id": 14, "external_code": "POI014", "name": "홍대 관광특구", "category": "tourist_zone",
       "lat": 37.5563, "lng": 126.9236, "tier": 1,
@@ -109,6 +112,7 @@
                "hourly": [ { "at": "2026-09-20T15:00:00+09:00", "temp": 28, "precip_chance": 10, "sky": "맑음" } ] },
   "air": { "pm10": 21, "pm10_level": "좋음", "pm25": 12, "pm25_level": "좋음", "index_label": "좋음" },
   "traffic": { "level": 2, "label": "서행", "avg_speed_kmh": 19.4, "message": "...", "observed_at": "..." },
+  "detail_freshness": { "observed_at": "...", "age_seconds": 640, "status": "fresh" },
   "parking": { "realtime_count": 1, "total_capacity": 640, "total_occupied": 522,
                "lots": [ { "name": "홍대 공영주차장", "capacity": 220, "occupied": 201, "realtime": true,
                            "paid": true, "observed_at": "...", "lat": 0, "lng": 0 } ] },
@@ -129,7 +133,7 @@
 | `hours` | 1~168 | 24 |
 | `step` | `raw` / `hour` | `raw` (`hours` > 48이면 강제 `hour`) |
 ```json
-{ "place_id": 14, "from": "...", "to": "...",
+{ "place_id": 14, "from_at": "...", "to_at": "...", "step": "raw",
   "points": [ { "at": "2026-09-19T14:05:00+09:00", "level": 2, "ppltn_min": 15000, "ppltn_max": 17000 } ] }
 ```
 
@@ -177,3 +181,12 @@ data: {"at":"..."}
 `WeatherBlock`, `AirBlock`, `TrafficBlock`, `ParkingBlock`, `TransitBlock`, `BikeBlock`, `EventItem`,
 `HistoryResponse`, `RankingResponse`, `RegionSummary`, `HealthResponse`, `ConfigResponse`, `CollectRequest`, `ErrorResponse`.
 프론트 타입은 `npm run gen:api`(openapi-typescript)로 `frontend/src/api/schema.d.ts`에 생성한다.
+
+## 구현 메모 (2026-09-21)
+
+- `capabilities`에 없는 블록은 상세 응답에서 `null`로 나간다. 지역마다 제공 항목이 다르기 때문이다.
+- 상세의 `detail_freshness`는 마지막 full 스냅샷의 신선도다. 혼잡도는 light로 자주 갱신되지만
+  날씨·교통·주차는 full 수집 시각을 따르므로 화면에서 따로 표시한다.
+- `history`는 `hours > 48`이면 `step`을 `hour`로 강제한다. 원본 그대로 주면 응답이 과도하게 커진다.
+- 목록·랭킹·상세 p95는 120장소 기준 로컬에서 6ms 미만이다(측정: 2026-09-21).
+- DB에 연결되지 않은 상태에서도 앱은 뜨고 `/health`가 `db: "down"`을 알린다. 데이터 엔드포인트는 503이다.

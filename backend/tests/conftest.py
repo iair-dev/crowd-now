@@ -54,8 +54,10 @@ def seeded_place(clean_database):
     with clean_database.connection() as connection:
         connection.execute(
             """INSERT INTO crowd_now.regions
-                 (code, name, name_en, provider, center_lat, center_lng, attribution)
-               VALUES ('seoul', '서울', 'Seoul', 'seoul_citydata', 37.5665, 126.978, '출처')"""
+                 (code, name, name_en, provider, center_lat, center_lng, capabilities, attribution)
+               VALUES ('seoul', '서울', 'Seoul', 'seoul_citydata', 37.5665, 126.978,
+                       '["crowd","forecast","demographics","traffic","parking","transit","bike","weather","air","events"]',
+                       '서울 열린데이터광장')"""
         )
         row = connection.execute(
             """INSERT INTO crowd_now.places
