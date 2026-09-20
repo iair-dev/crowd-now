@@ -70,3 +70,21 @@ async def test_xml_error_preserves_provider_code():
             await client.fetch("POI009", full=True)
 
     assert error.value.code == "INFO-100"
+
+
+@respx.mock
+async def test_rate_limit_status_survives_retries():
+    route = respx.get(url__regex=r".*").mock(return_value=httpx.Response(429))
+    async with httpx.AsyncClient() as http:
+        client = SeoulApiClient(
+            "key",
+            http=http,
+            base_url="https://example.test",
+            retry_wait=wait_none(),
+        )
+        with pytest.raises(SeoulApiError) as error:
+            await client.fetch("POI009", full=True)
+
+    assert route.call_count == 3
+    assert error.value.http_status == 429
+    assert error.value.retryable is True

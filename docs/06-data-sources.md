@@ -24,6 +24,8 @@ http://openapi.seoul.go.kr:8088/{KEY}/json/citydata_ppltn/1/5/{AREA_CD}    # 실
   [03-data-model.md](03-data-model.md) 4장. 첫 구현 작업으로 실제 응답을 픽스처로 저장해 검증한다.
 - 오류는 HTTP 200에 `RESULT.CODE`(예: `INFO-000` 정상, `INFO-200` 데이터 없음, `ERROR-3xx` 인증/한도)로 오는
   열린데이터광장 공통 규약을 따를 가능성이 높다. 클라이언트는 HTTP 상태와 `RESULT.CODE`를 둘 다 본다.
+- 인증키 오류 등 일부 오류 응답은 `/json/` 경로에서도 XML `RESULT`로 반환된다. 클라이언트는 JSON의
+  `RESULT.CODE`와 XML의 `RESULT/CODE`를 모두 해석해 예외의 `code`에 보존한다.
 
 ### full 응답 크기
 도로 링크 좌표(`XYLIST`)와 정류소 상세 때문에 장소당 수백 KB에 이를 수 있다. light를 자주, full을 드물게 부르는

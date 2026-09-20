@@ -6,13 +6,24 @@ from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt,
 
 
 class SeoulApiError(RuntimeError):
-    def __init__(self, message: str, *, code: str | None = None):
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str | None = None,
+        http_status: int | None = None,
+        retryable: bool = False,
+    ):
         super().__init__(message)
         self.code = code
+        self.http_status = http_status
+        self.retryable = retryable
 
 
 class SeoulRetryableError(RuntimeError):
-    pass
+    def __init__(self, status_code: int):
+        super().__init__(f"HTTP {status_code}")
+        self.status_code = status_code
 
 
 class SeoulApiClient:
@@ -40,7 +51,20 @@ class SeoulApiClient:
         url = f"{self.base_url}/{key}/json/{service}/1/5/{place}"
         try:
             payload = await self._request(url)
-        except (httpx.HTTPError, SeoulRetryableError, ValueError) as error:
+        except SeoulRetryableError as error:
+            raise SeoulApiError(
+                f"서울시 API 요청 실패: {error}",
+                http_status=error.status_code,
+                retryable=True,
+            ) from error
+        except httpx.HTTPStatusError as error:
+            raise SeoulApiError(
+                f"서울시 API 요청 실패: {error}",
+                http_status=error.response.status_code,
+            ) from error
+        except httpx.TransportError as error:
+            raise SeoulApiError(f"서울시 API 요청 실패: {error}", retryable=True) from error
+        except ValueError as error:
             raise SeoulApiError(f"서울시 API 요청 실패: {error}") from error
         result = self._find_result(payload)
         code = str(result.get("CODE") or result.get("RESULT.CODE") or "") if result else ""
@@ -60,7 +84,7 @@ class SeoulApiClient:
             with attempt:
                 response = await self.http.get(url)
                 if response.status_code == 429 or response.status_code >= 500:
-                    raise SeoulRetryableError(f"HTTP {response.status_code}")
+                    raise SeoulRetryableError(response.status_code)
                 response.raise_for_status()
                 return self._decode_response(response)
         raise AssertionError("재시도 루프가 결과 없이 종료되었습니다")
