@@ -1,14 +1,15 @@
-from fastapi.testclient import TestClient
+import httpx
 
 from backend.config import Settings
 from backend.main import create_app
 
 
-def test_prototype_health_and_config():
+async def test_prototype_health_and_config():
     settings = Settings(_env_file=None, kakao_map_app_key="public-key")
-    with TestClient(create_app(settings)) as client:
-        health = client.get("/api/v1/health")
-        config = client.get("/api/v1/config")
+    transport = httpx.ASGITransport(app=create_app(settings))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        health = await client.get("/api/v1/health")
+        config = await client.get("/api/v1/config")
 
     assert health.status_code == 200
     assert health.json()["providers"]["seoul_citydata"]["mode"] == "sample"
