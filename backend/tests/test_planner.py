@@ -1,9 +1,11 @@
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 import pytest
 
+from backend.config import Settings
 from backend.domain.time import KST
-from backend.scheduling.planner import PlaceSchedule, Planner, QuotaState, next_due_at
+from backend.scheduling.planner import PlaceSchedule, Planner, QuotaState, next_due_times
 
 NOW = datetime(2026, 9, 20, 12, 0, tzinfo=KST)
 
@@ -119,6 +121,7 @@ def test_exhausted_quota_returns_no_tasks():
 
     assert plan.tasks == ()
     assert plan.quota_remaining == 0
+    assert plan.deferred_count == 1
 
 
 def test_unlimited_quota_selects_every_due_task():
@@ -133,7 +136,7 @@ def test_unlimited_quota_selects_every_due_task():
     assert plan.available_slots is None
 
 
-def test_next_due_is_based_on_completion_time():
+def test_light_completion_updates_only_next_light_time():
     task = (
         planner()
         .plan(
@@ -143,8 +146,116 @@ def test_next_due_is_based_on_completion_time():
         )
         .tasks[0]
     )
+    completed_at = NOW + timedelta(seconds=20)
 
-    assert next_due_at(task, NOW + timedelta(seconds=20)) == NOW + timedelta(minutes=5, seconds=20)
+    assert next_due_times(task, completed_at) == (
+        NOW + timedelta(minutes=5, seconds=20),
+        task.place.next_full_at,
+    )
+
+
+def test_full_completion_uses_independent_light_and_full_intervals():
+    task = (
+        planner()
+        .plan(
+            [place(1, light_due=False, full_due=True)],
+            QuotaState(limit=0, used_today=0),
+            NOW,
+        )
+        .tasks[0]
+    )
+
+    assert task.covers_light is False
+    assert next_due_times(task, NOW) == (
+        NOW + timedelta(minutes=5),
+        NOW + timedelta(minutes=10),
+    )
+
+
+def test_tier_one_runs_twelve_times_per_hour_with_thirty_second_ticks():
+    value = place(1, light_due=True, full_due=True)
+    value = replace(value, next_light_at=NOW, next_full_at=NOW)
+    current = NOW
+    calls = []
+    while current < NOW + timedelta(hours=1):
+        plan = planner().plan([value], QuotaState(limit=0, used_today=len(calls)), current)
+        if plan.tasks:
+            task = plan.tasks[0]
+            calls.append((current, task.kind))
+            next_light_at, next_full_at = next_due_times(task, current)
+            value = replace(value, next_light_at=next_light_at, next_full_at=next_full_at)
+        current += timedelta(seconds=30)
+
+    assert len(calls) == 12
+    assert [kind for _, kind in calls] == ["full", "light"] * 6
+
+
+def test_older_due_task_wins_within_same_tier():
+    newer = replace(place(1), next_light_at=NOW - timedelta(minutes=2))
+    older = replace(place(2), next_light_at=NOW - timedelta(minutes=20))
+
+    plan = planner().plan(
+        [newer, older],
+        QuotaState(limit=0, used_today=0),
+        NOW,
+    )
+
+    assert [task.place.id for task in plan.tasks] == [2, 1]
+
+
+def test_recent_usage_at_hourly_allowance_leaves_no_slots():
+    plan = planner().plan(
+        [place(1)],
+        QuotaState(limit=1000, used_today=500, used_last_hour=41),
+        NOW,
+    )
+
+    assert plan.available_slots == 0
+    assert plan.tasks == ()
+    assert plan.deferred_count == 1
+
+
+def test_available_slots_are_capped_by_remaining_daily_budget():
+    at_2330 = datetime(2026, 9, 20, 23, 30, tzinfo=KST)
+    plan = planner().plan(
+        [place(index) for index in range(1, 5)],
+        QuotaState(limit=1000, used_today=999),
+        at_2330,
+    )
+
+    assert plan.hourly_allowance == pytest.approx(2)
+    assert plan.available_slots == 1
+    assert len(plan.tasks) == 1
+
+
+def test_allowance_rises_near_kst_midnight_without_exceeding_remaining_budget():
+    near_midnight = datetime(2026, 9, 20, 23, 59, 30, tzinfo=KST)
+    plan = planner().plan(
+        [place(index) for index in range(1, 21)],
+        QuotaState(limit=1000, used_today=990),
+        near_midnight,
+    )
+
+    assert plan.hourly_allowance == pytest.approx(1200)
+    assert plan.available_slots == 10
+    assert len(plan.tasks) == 10
+
+
+def test_from_settings_connects_intervals_limit_and_timezone():
+    settings = Settings(
+        _env_file=None,
+        seoul_light_interval_min="5,10,15",
+        seoul_full_interval_min="10,30,60",
+        seoul_active_place_limit=7,
+        tz="Asia/Seoul",
+    )
+
+    value = Planner.from_settings(settings)
+
+    assert value.light_interval[1] == timedelta(minutes=5)
+    assert value.full_interval[3] == timedelta(minutes=60)
+    assert value.active_place_limit == 7
+    assert value.timezone.key == "Asia/Seoul"
 
 
 def test_naive_time_is_rejected():

@@ -27,14 +27,15 @@
 | 1-6 | `scripts/seed-from-xlsx.py` → `places.json`, `cli seed-places` | 좌표 없는 장소는 지오코딩 1회 후 파일 고정 |
 | 1-7 | `providers/seoul/client.py` (httpx, tenacity 백오프, `RESULT.CODE` 해석), `provider.py` | |
 | 1-8 | `scheduling/planner.py` + `test_planner.py`: 티어 주기, 예산 잔량÷남은 시간, 만기 선택 | 국면 A 설정(20곳·30분) 기본 |
-| 1-9 | `scheduling/runner.py` + `test_runner.py`(respx로 429/500/타임아웃): 순차 실행, 서킷, `collect_runs`, quota 증가 | |
+| 1-9 | `scheduling/runner.py` + `test_runner.py`(respx로 429/500/타임아웃): 순차 실행, 서킷, `collect_runs`, 시간별 quota 증가 | 실패한 장소의 다음 만기를 백오프 뒤로 이동. `Plan.deferred_count > 0`이 지속되면 설정 경고. 일일 한도 초과 코드는 KST 자정까지 중단 |
 | 1-10 | `repositories/snapshots.py`: snapshot INSERT + latest UPSERT + forecasts 덮어쓰기 + events UPSERT를 한 트랜잭션으로 | 같은 `observed_at`이면 latest.collected_at만 갱신 |
 | 1-11 | `backend/collector.py` 루프(30초 tick), `cli collect-once`, `cli healthcheck` | |
 | 1-12 | `scheduling/jobs.py` retention (일 1회) | baseline은 v1 |
 
 **완료 기준**
 - `npm run migrate && npm run seed` 후 `places` 120행.
-- `npm run dev:collector`를 30분 돌리면 티어1 20곳의 `place_latest`가 채워지고 `provider_quota.used ≤ 40`.
+- `npm run dev:collector`를 30분 돌리면 티어1 20곳의 `place_latest`가 채워지고 최근 1시간
+  `provider_quota.used` 합계가 40 이하.
 - 매퍼 테스트가 픽스처 3종을 통과하고, 러너 테스트가 429 → 백오프 → 성공 시나리오를 통과.
 - 인증키를 비우면 샘플키 모드로 광화문·덕수궁 1곳만 수집되며 오류 없이 돈다.
 

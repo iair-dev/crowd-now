@@ -34,6 +34,9 @@ uv run python -m backend.cli seed-places --provider seoul
 uv run uvicorn backend.main:app --reload
 ```
 
+`provider_quota`가 일 단위에서 시간 단위 스키마로 바뀌었습니다. 초기 프로토타입의 `0001_init`을 이미
+적용한 로컬 DB는 저장할 데이터가 없을 때 `crowd_now` 스키마를 삭제한 뒤 마이그레이션을 다시 적용해야 합니다.
+
 현재 `places.json`은 샘플키 검증용 장소 한 곳만 담은 프로토타입 시드입니다. 공식 120장소 엑셀에
 좌표 열을 채운 뒤 아래 명령으로 전체 시드를 생성합니다.
 

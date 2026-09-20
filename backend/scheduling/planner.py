@@ -4,6 +4,8 @@ from datetime import datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
 
+from backend.config import Settings
+
 CollectionKind = Literal["light", "full"]
 
 
@@ -39,6 +41,7 @@ class CollectionTask:
     kind: CollectionKind
     due_at: datetime
     interval: timedelta
+    light_interval: timedelta
     covers_light: bool = False
 
 
@@ -48,6 +51,7 @@ class Plan:
     hourly_allowance: float | None
     available_slots: int | None
     quota_remaining: int | None
+    deferred_count: int
 
 
 class Planner:
@@ -64,6 +68,21 @@ class Planner:
         self.active_place_limit = active_place_limit
         self.timezone = ZoneInfo(timezone)
 
+    @classmethod
+    def from_settings(cls, settings: Settings) -> "Planner":
+        return cls(
+            light_interval={
+                tier: timedelta(minutes=minutes)
+                for tier, minutes in enumerate(settings.seoul_light_interval_min, start=1)
+            },
+            full_interval={
+                tier: timedelta(minutes=minutes)
+                for tier, minutes in enumerate(settings.seoul_full_interval_min, start=1)
+            },
+            active_place_limit=settings.seoul_active_place_limit,
+            timezone=settings.tz,
+        )
+
     def plan(self, places: list[PlaceSchedule], quota: QuotaState, now: datetime) -> Plan:
         if now.tzinfo is None:
             raise ValueError("Planner의 now는 timezone-aware datetime이어야 합니다")
@@ -75,6 +94,7 @@ class Planner:
             hourly_allowance=allowance,
             available_slots=slots,
             quota_remaining=quota.remaining,
+            deferred_count=len(candidates) - len(selected),
         )
 
     def _active_places(self, places: list[PlaceSchedule]) -> list[PlaceSchedule]:
@@ -98,6 +118,7 @@ class Planner:
                         kind="full",
                         due_at=place.next_full_at,
                         interval=full_interval,
+                        light_interval=light_interval,
                         covers_light=light_due,
                     )
                 )
@@ -108,6 +129,7 @@ class Planner:
                         kind="light",
                         due_at=place.next_light_at,
                         interval=light_interval,
+                        light_interval=light_interval,
                     )
                 )
         return sorted(tasks, key=lambda task: (task.place.tier, task.due_at, task.place.name, task.place.id))
@@ -134,7 +156,9 @@ class Planner:
         return hourly_allowance, min(remaining, slots)
 
 
-def next_due_at(task: CollectionTask, completed_at: datetime) -> datetime:
+def next_due_times(task: CollectionTask, completed_at: datetime) -> tuple[datetime, datetime]:
     if completed_at.tzinfo is None:
         raise ValueError("completed_at은 timezone-aware datetime이어야 합니다")
-    return completed_at + task.interval
+    next_light_at = completed_at + task.light_interval
+    next_full_at = completed_at + task.interval if task.kind == "full" else task.place.next_full_at
+    return next_light_at, next_full_at

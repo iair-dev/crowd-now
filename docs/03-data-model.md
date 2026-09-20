@@ -174,10 +174,10 @@ CREATE TABLE collect_runs (
 CREATE INDEX collect_runs_provider_started ON collect_runs (provider, started_at DESC);
 
 CREATE TABLE provider_quota (
-  provider   text NOT NULL,
-  day        date NOT NULL,                     -- KST 기준 날짜
-  used       integer NOT NULL DEFAULT 0,
-  PRIMARY KEY (provider, day)
+  provider    text NOT NULL,
+  hour_start  timestamptz NOT NULL,              -- UTC 정각. 일 합계는 KST 날짜 경계로 SUM
+  used        integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (provider, hour_start)
 );
 ```
 

@@ -139,7 +139,7 @@ CREATE INDEX IF NOT EXISTS collect_runs_provider_started ON collect_runs (provid
 
 CREATE TABLE IF NOT EXISTS provider_quota (
   provider text NOT NULL,
-  day date NOT NULL,
+  hour_start timestamptz NOT NULL,
   used integer NOT NULL DEFAULT 0 CHECK (used >= 0),
-  PRIMARY KEY (provider, day)
+  PRIMARY KEY (provider, hour_start)
 );

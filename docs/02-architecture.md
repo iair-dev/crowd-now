@@ -180,8 +180,9 @@ class Provider(Protocol):
 | 3 | 40 (고궁, 소규모 공원 등) | 15분 | 60분 | 40×96 + 40×24 = 4,800 |
 | 합계 | 120 | | | 약 27,400/일, 평균 0.32 req/s |
 
-- 예산은 `provider_quota(provider, day)`에 KST 기준으로 기록한다. Planner는 **남은 예산 ÷ 남은 시간**으로
-  시간당 허용치를 계산해 그 안에서만 작업을 뽑는다. 예산이 부족하면 티어가 낮은 장소부터 주기를 늘린다.
+- 예산은 `provider_quota(provider, hour_start)`에 UTC 시간 버킷으로 기록한다. KST 오늘 사용량과 최근 1시간
+  사용량을 합산해 Planner에 전달하고, Planner는 **남은 예산 ÷ 남은 시간**으로 시간당 허용치를 계산해
+  그 안에서만 작업을 뽑는다. 예산이 부족하면 티어가 낮은 장소부터 주기를 늘린다.
 - 설정값: `SEOUL_DAILY_QUOTA`(기본 1000), `SEOUL_ACTIVE_PLACE_LIMIT`(기본 20, 0이면 전체), `SEOUL_RATE_LIMIT_PER_SEC`(기본 1),
   티어별 주기. 갤러리 등록이 끝나면 환경변수만 바꿔 국면 B로 전환한다.
 - 티어는 시드 파일의 초기값으로 시작하고, v1에서 "최근 24시간 상세 조회 수"로 자동 승격·강등한다.
@@ -190,6 +191,8 @@ class Provider(Protocol):
 - 동시성 1, 호출 간 최소 간격 1초(+지터). 429/5xx는 지수 백오프(2, 4, 8분, 최대 30분), 연속 10회 실패 시
   해당 Provider 서킷 오픈 15분.
 - 같은 관측 시각(`PPLTN_TIME`)이 이미 있으면 스냅샷은 건너뛰고 `place_latest.collected_at`만 갱신한다.
+- full 성공은 인구 데이터도 포함하므로 `next_light_at = 완료 시각 + light 주기`와
+  `next_full_at = 완료 시각 + full 주기`를 각각 갱신한다. light 성공은 `next_light_at`만 갱신한다.
 - 수집기는 단일 인스턴스로만 뜬다(k8s `strategy: Recreate`, 로컬도 1개). 중복 폴링은 예산 낭비이자
   약관 위반 소지가 있다.
 - 매 회차 결과를 `collect_runs`에 남기고, 5회 연속 실패 시 ERROR 로그(Loki에서 알림 연동 가능).
