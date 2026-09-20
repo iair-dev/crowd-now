@@ -1,11 +1,14 @@
 from urllib.parse import quote
+from xml.etree import ElementTree
 
 import httpx
 from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 
 class SeoulApiError(RuntimeError):
-    pass
+    def __init__(self, message: str, *, code: str | None = None):
+        super().__init__(message)
+        self.code = code
 
 
 class SeoulRetryableError(RuntimeError):
@@ -40,10 +43,10 @@ class SeoulApiClient:
         except (httpx.HTTPError, SeoulRetryableError, ValueError) as error:
             raise SeoulApiError(f"서울시 API 요청 실패: {error}") from error
         result = self._find_result(payload)
-        code = str(result.get("CODE") or "") if result else ""
+        code = str(result.get("CODE") or result.get("RESULT.CODE") or "") if result else ""
         if code and code != "INFO-000":
-            message = result.get("MESSAGE") or "알 수 없는 오류"
-            raise SeoulApiError(f"서울시 API 오류 {code}: {message}")
+            message = result.get("MESSAGE") or result.get("RESULT.MESSAGE") or "알 수 없는 오류"
+            raise SeoulApiError(f"서울시 API 오류 {code}: {message}", code=code)
         return payload
 
     async def _request(self, url: str) -> dict:
@@ -59,8 +62,26 @@ class SeoulApiClient:
                 if response.status_code == 429 or response.status_code >= 500:
                     raise SeoulRetryableError(f"HTTP {response.status_code}")
                 response.raise_for_status()
-                return response.json()
+                return self._decode_response(response)
         raise AssertionError("재시도 루프가 결과 없이 종료되었습니다")
+
+    @staticmethod
+    def _decode_response(response: httpx.Response) -> dict:
+        try:
+            payload = response.json()
+        except ValueError as json_error:
+            try:
+                root = ElementTree.fromstring(response.text)
+            except ElementTree.ParseError:
+                raise json_error from None
+            code = root.findtext(".//CODE")
+            message = root.findtext(".//MESSAGE")
+            if not code:
+                raise json_error
+            return {"RESULT": {"CODE": code, "MESSAGE": message}}
+        if not isinstance(payload, dict):
+            raise ValueError("서울시 API 응답이 JSON 객체가 아닙니다")
+        return payload
 
     @classmethod
     def _find_result(cls, value: object) -> dict | None:

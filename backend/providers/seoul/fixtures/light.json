@@ -2,38 +2,104 @@
   "SeoulRtd.citydata_ppltn": [
     {
       "AREA_NM": "광화문·덕수궁",
-      "AREA_CD": "POI008",
-      "LIVE_PPLTN_STTS": [
+      "AREA_CD": "POI009",
+      "AREA_CONGEST_LVL": "여유",
+      "AREA_CONGEST_MSG": "사람이 몰려있을 가능성이 낮고 붐빔은 거의 느껴지지 않아요. 도보 이동이 자유로워요.",
+      "AREA_PPLTN_MIN": "8500",
+      "AREA_PPLTN_MAX": "9000",
+      "MALE_PPLTN_RATE": "54.4",
+      "FEMALE_PPLTN_RATE": "45.6",
+      "PPLTN_RATE_0": "0.7",
+      "PPLTN_RATE_10": "4.6",
+      "PPLTN_RATE_20": "26.8",
+      "PPLTN_RATE_30": "21.2",
+      "PPLTN_RATE_40": "18.4",
+      "PPLTN_RATE_50": "15.7",
+      "PPLTN_RATE_60": "8.0",
+      "PPLTN_RATE_70": "4.6",
+      "RESNT_PPLTN_RATE": "31.9",
+      "NON_RESNT_PPLTN_RATE": "68.1",
+      "REPLACE_YN": "N",
+      "PPLTN_TIME": "2026-09-20 22:30",
+      "FCST_YN": "Y",
+      "FCST_PPLTN": [
         {
-          "AREA_CONGEST_LVL": "보통",
-          "AREA_CONGEST_MSG": "사람이 몰려 있을 가능성이 낮고 붐빔은 보통 수준입니다.",
-          "AREA_PPLTN_MIN": "12000",
-          "AREA_PPLTN_MAX": "14000",
-          "MALE_PPLTN_RATE": "48.1",
-          "FEMALE_PPLTN_RATE": "51.9",
-          "PPLTN_RATE_0": "0.7",
-          "PPLTN_RATE_10": "6.2",
-          "PPLTN_RATE_20": "25.4",
-          "PPLTN_RATE_30": "24.0",
-          "PPLTN_RATE_40": "18.2",
-          "PPLTN_RATE_50": "13.1",
-          "PPLTN_RATE_60": "8.0",
-          "PPLTN_RATE_70": "4.4",
-          "RESNT_PPLTN_RATE": "9.6",
-          "NON_RESNT_PPLTN_RATE": "90.4",
-          "REPLACE_YN": "N",
-          "PPLTN_TIME": "2026-09-20 14:05",
-          "FCST_PPLTN": [
-            {
-              "FCST_TIME": "2026-09-20 15:00",
-              "FCST_CONGEST_LVL": "약간 붐빔",
-              "FCST_PPLTN_MIN": "15000",
-              "FCST_PPLTN_MAX": "17000"
-            }
-          ]
+          "FCST_TIME": "2026-09-21 00:00",
+          "FCST_CONGEST_LVL": "여유",
+          "FCST_PPLTN_MIN": "6000",
+          "FCST_PPLTN_MAX": "6500"
+        },
+        {
+          "FCST_TIME": "2026-09-21 01:00",
+          "FCST_CONGEST_LVL": "여유",
+          "FCST_PPLTN_MIN": "4000",
+          "FCST_PPLTN_MAX": "4500"
+        },
+        {
+          "FCST_TIME": "2026-09-21 02:00",
+          "FCST_CONGEST_LVL": "여유",
+          "FCST_PPLTN_MIN": "2500",
+          "FCST_PPLTN_MAX": "3000"
+        },
+        {
+          "FCST_TIME": "2026-09-21 03:00",
+          "FCST_CONGEST_LVL": "여유",
+          "FCST_PPLTN_MIN": "2000",
+          "FCST_PPLTN_MAX": "2500"
+        },
+        {
+          "FCST_TIME": "2026-09-21 04:00",
+          "FCST_CONGEST_LVL": "여유",
+          "FCST_PPLTN_MIN": "2000",
+          "FCST_PPLTN_MAX": "2500"
+        },
+        {
+          "FCST_TIME": "2026-09-21 05:00",
+          "FCST_CONGEST_LVL": "여유",
+          "FCST_PPLTN_MIN": "2000",
+          "FCST_PPLTN_MAX": "2500"
+        },
+        {
+          "FCST_TIME": "2026-09-21 06:00",
+          "FCST_CONGEST_LVL": "여유",
+          "FCST_PPLTN_MIN": "2500",
+          "FCST_PPLTN_MAX": "3000"
+        },
+        {
+          "FCST_TIME": "2026-09-21 07:00",
+          "FCST_CONGEST_LVL": "여유",
+          "FCST_PPLTN_MIN": "3500",
+          "FCST_PPLTN_MAX": "4000"
+        },
+        {
+          "FCST_TIME": "2026-09-21 08:00",
+          "FCST_CONGEST_LVL": "여유",
+          "FCST_PPLTN_MIN": "7500",
+          "FCST_PPLTN_MAX": "8000"
+        },
+        {
+          "FCST_TIME": "2026-09-21 09:00",
+          "FCST_CONGEST_LVL": "여유",
+          "FCST_PPLTN_MIN": "16000",
+          "FCST_PPLTN_MAX": "18000"
+        },
+        {
+          "FCST_TIME": "2026-09-21 10:00",
+          "FCST_CONGEST_LVL": "여유",
+          "FCST_PPLTN_MIN": "24000",
+          "FCST_PPLTN_MAX": "26000"
+        },
+        {
+          "FCST_TIME": "2026-09-21 11:00",
+          "FCST_CONGEST_LVL": "보통",
+          "FCST_PPLTN_MIN": "26000",
+          "FCST_PPLTN_MAX": "28000"
         }
-      ],
-      "RESULT": {"RESULT.CODE": "INFO-000", "RESULT.MESSAGE": "정상 처리되었습니다"}
+      ]
     }
-  ]
+  ],
+  "RESULT": {
+    "RESULT.CODE": "INFO-000",
+    "RESULT.MESSAGE": "정상 처리되었습니다."
+  }
 }

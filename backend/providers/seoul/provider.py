@@ -32,12 +32,16 @@ class SeoulCitydataProvider:
 
     async def fetch_light(self, place: PlaceSeed) -> PlaceObservation:
         return map_response(
-            await self.client.fetch(place.external_code, full=False), include_raw=self.settings.store_raw
+            await self.client.fetch(place.external_code, full=False),
+            include_raw=self.settings.store_raw,
+            expected_external_code=place.external_code,
         )
 
     async def fetch_full(self, place: PlaceSeed) -> PlaceObservation:
         return map_response(
-            await self.client.fetch(place.external_code, full=True), include_raw=self.settings.store_raw
+            await self.client.fetch(place.external_code, full=True),
+            include_raw=self.settings.store_raw,
+            expected_external_code=place.external_code,
         )
 
     async def close(self) -> None:

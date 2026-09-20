@@ -8,15 +8,18 @@ from backend.providers.seoul.client import SeoulApiClient, SeoulApiError
 
 @respx.mock
 async def test_client_uses_light_endpoint():
-    route = respx.get(url__regex=r".*/json/citydata_ppltn/1/5/POI008$").mock(
-        return_value=httpx.Response(200, json={"CITYDATA": {"RESULT": {"CODE": "INFO-000"}}})
+    route = respx.get(url__regex=r".*/json/citydata_ppltn/1/5/POI009$").mock(
+        return_value=httpx.Response(
+            200,
+            json={"RESULT": {"RESULT.CODE": "INFO-000", "RESULT.MESSAGE": "정상"}},
+        )
     )
     async with httpx.AsyncClient() as http:
         client = SeoulApiClient("key", http=http, base_url="https://example.test")
-        payload = await client.fetch("POI008", full=False)
+        payload = await client.fetch("POI009", full=False)
 
     assert route.called
-    assert "CITYDATA" in payload
+    assert "RESULT" in payload
 
 
 @respx.mock
@@ -26,8 +29,10 @@ async def test_api_result_error_is_raised():
     )
     async with httpx.AsyncClient() as http:
         client = SeoulApiClient("bad", http=http, base_url="https://example.test")
-        with pytest.raises(SeoulApiError, match="ERROR-301"):
-            await client.fetch("POI008", full=True)
+        with pytest.raises(SeoulApiError, match="ERROR-301") as error:
+            await client.fetch("POI009", full=True)
+
+    assert error.value.code == "ERROR-301"
 
 
 @respx.mock
@@ -45,6 +50,23 @@ async def test_server_error_is_retried():
             base_url="https://example.test",
             retry_wait=wait_none(),
         )
-        await client.fetch("POI008", full=True)
+        await client.fetch("POI009", full=True)
 
     assert route.call_count == 2
+
+
+@respx.mock
+async def test_xml_error_preserves_provider_code():
+    respx.get(url__regex=r".*").mock(
+        return_value=httpx.Response(
+            200,
+            text="<RESULT><CODE>INFO-100</CODE><MESSAGE>인증키가 유효하지 않습니다.</MESSAGE></RESULT>",
+            headers={"content-type": "application/xml"},
+        )
+    )
+    async with httpx.AsyncClient() as http:
+        client = SeoulApiClient("bad", http=http, base_url="https://example.test")
+        with pytest.raises(SeoulApiError, match="INFO-100") as error:
+            await client.fetch("POI009", full=True)
+
+    assert error.value.code == "INFO-100"

@@ -1,7 +1,8 @@
 from pathlib import Path
+from typing import Annotated
 
 from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -18,8 +19,8 @@ class Settings(BaseSettings):
     seoul_daily_quota: int = Field(default=1000, ge=0)
     seoul_active_place_limit: int = Field(default=20, ge=0)
     seoul_rate_limit_per_sec: float = Field(default=1, gt=0, le=10)
-    seoul_light_interval_min: tuple[int, int, int] = (30, 30, 30)
-    seoul_full_interval_min: tuple[int, int, int] = (0, 0, 0)
+    seoul_light_interval_min: Annotated[tuple[int, int, int], NoDecode] = (30, 30, 30)
+    seoul_full_interval_min: Annotated[tuple[int, int, int], NoDecode] = (0, 0, 0)
     snapshot_retention_days: int = Field(default=90, ge=1)
     store_raw: bool = False
 

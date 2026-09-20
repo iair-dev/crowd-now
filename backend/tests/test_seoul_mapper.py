@@ -13,28 +13,38 @@ def fixture(name: str) -> dict:
 
 
 def test_light_response_maps_population_and_forecast():
-    result = map_response(fixture("light.json"))
+    result = map_response(fixture("light.json"), expected_external_code="POI009")
 
-    assert result.crowd_level == 2
-    assert result.ppltn_min == 12000
-    assert result.observed_at.isoformat() == "2026-09-20T14:05:00+09:00"
-    assert result.demographics["age_rates"]["20"] == 25.4
-    assert result.forecasts[0].crowd_level == 3
-    assert result.forecasts[0].ppltn_max == 17000
+    assert result.crowd_level == 1
+    assert result.ppltn_min == 8500
+    assert result.observed_at.isoformat() == "2026-09-20T22:30:00+09:00"
+    assert result.demographics["age_rates"]["20"] == 26.8
+    assert len(result.forecasts) == 12
+    assert result.forecasts[0].crowd_level == 1
+    assert result.forecasts[0].ppltn_max == 6500
     assert result.raw is None
 
 
 def test_full_response_maps_detail_blocks():
-    result = map_response(fixture("full.json"), include_raw=True)
+    result = map_response(fixture("full.json"), include_raw=True, expected_external_code="POI009")
 
-    assert result.crowd_level == 3
+    assert result.crowd_level == 1
     assert result.traffic["level"] == 2
-    assert result.weather["sensible_temp"] == 29.1
-    assert result.air["pm10_level"] == "좋음"
+    assert result.traffic["observed_at"] == "2026-09-20T22:55:00+09:00"
+    assert result.weather["hourly"][0]["precip_chance"] == 0
+    assert result.air["pm10_level"] == "보통"
+    assert result.parking["realtime_count"] == 1
     assert result.parking["total_capacity"] == 1260
-    assert result.transit["subway"][0]["arrivals"][0]["seconds"] == 120
-    assert result.bike["total_parked"] == 12
-    assert result.events[0].starts_on.isoformat() == "2026-09-19"
+    assert result.parking["total_occupied"] == 123
+    assert result.transit["subway"][0]["lat"] == 37.575762
+    assert result.transit["subway"][0]["arrivals"][0]["message"] == "5분 30초 후 (을지로3가)"
+    assert result.transit["subway"][0]["arrivals"][0]["status"] == "운행중"
+    assert result.transit["bus"][0]["lng"] == 126.9763534416
+    assert result.bike["stations"][0]["lat"] == 37.56989288
+    assert result.bike["stations"][0]["lng"] == 126.97756958
+    assert result.events[0].starts_on.isoformat() == "2026-09-12"
+    assert result.events[0].is_free is True
+    assert result.commercial["observed_at"] == "2026-09-20T22:40:00+09:00"
     assert result.raw is not None
 
 
@@ -49,3 +59,8 @@ def test_missing_optional_fields_are_allowed():
 def test_missing_observed_time_is_rejected():
     with pytest.raises(SeoulMappingError):
         map_response({"LIVE_PPLTN_STTS": [{}]})
+
+
+def test_mismatched_place_code_is_rejected():
+    with pytest.raises(SeoulMappingError, match="expected=POI999, actual=POI009"):
+        map_response(fixture("light.json"), expected_external_code="POI999")

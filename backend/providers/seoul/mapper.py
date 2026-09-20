@@ -118,7 +118,7 @@ def _traffic(root: dict[str, Any]) -> dict[str, Any] | None:
         "label": label,
         "avg_speed_kmh": _number(avg.get("ROAD_TRAFFIC_SPD")),
         "message": _text(avg.get("ROAD_MSG")),
-        "observed_at": _iso_or_none(avg.get("ROAD_TRFFIC_TIME")),
+        "observed_at": _iso_or_none(avg.get("ROAD_TRAFFIC_TIME") or avg.get("ROAD_TRFFIC_TIME")),
     }
 
 
@@ -132,7 +132,7 @@ def _weather_air(root: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str,
             {
                 "at": _iso_or_none(point.get("FCST_DT") or point.get("FCST_TIME")),
                 "temp": _number(point.get("TEMP")),
-                "precip_chance": _number(point.get("PRECPT_PROB")),
+                "precip_chance": _number(point.get("RAIN_CHANCE") or point.get("PRECPT_PROB")),
                 "sky": _text(point.get("SKY_STTS")),
             }
         )
@@ -167,12 +167,14 @@ def _weather_air(root: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str,
 def _parking(root: dict[str, Any]) -> dict[str, Any] | None:
     lots = []
     for item in _items(root.get("PRK_STTS")):
+        realtime = _text(item.get("CUR_PRK_YN")) == "Y"
         lots.append(
             {
                 "code": _text(item.get("PRK_CD")),
                 "name": _text(item.get("PRK_NM")),
                 "capacity": _number(item.get("CPCTY"), int),
                 "occupied": _number(item.get("CUR_PRK_CNT"), int),
+                "realtime": realtime,
                 "observed_at": _iso_or_none(item.get("CUR_PRK_TIME")),
                 "paid": _bool(item.get("PAY_YN")),
                 "lat": _number(item.get("LAT")),
@@ -181,9 +183,15 @@ def _parking(root: dict[str, Any]) -> dict[str, Any] | None:
         )
     if not lots:
         return None
-    capacities = [item["capacity"] for item in lots if item["capacity"] is not None]
-    occupied = [item["occupied"] for item in lots if item["occupied"] is not None]
-    return {"lots": lots, "total_capacity": sum(capacities), "total_occupied": sum(occupied)}
+    realtime_lots = [item for item in lots if item["realtime"]]
+    capacities = [item["capacity"] for item in realtime_lots if item["capacity"] is not None]
+    occupied = [item["occupied"] for item in realtime_lots if item["occupied"] is not None]
+    return {
+        "lots": lots,
+        "realtime_count": len(realtime_lots),
+        "total_capacity": sum(capacities),
+        "total_occupied": sum(occupied),
+    }
 
 
 def _transit(root: dict[str, Any]) -> dict[str, Any] | None:
@@ -193,7 +201,8 @@ def _transit(root: dict[str, Any]) -> dict[str, Any] | None:
             {
                 "route": _text(row.get("SUB_ROUTE_NM")),
                 "direction": _text(row.get("SUB_DIR")),
-                "message": _text(row.get("SUB_ARVL_MSG")),
+                "message": _text(row.get("SUB_ARMG1") or row.get("SUB_ARVL_MSG")),
+                "status": _text(row.get("SUB_ARVINFO")),
                 "seconds": _number(row.get("SUB_ARVTIME"), int),
             }
             for row in _items(item.get("SUB_DETAIL"))[:4]
@@ -202,6 +211,8 @@ def _transit(root: dict[str, Any]) -> dict[str, Any] | None:
             {
                 "station": _text(item.get("SUB_STN_NM")),
                 "line": _text(item.get("SUB_STN_LINE")),
+                "lat": _number(item.get("SUB_STN_Y")),
+                "lng": _number(item.get("SUB_STN_X")),
                 "arrivals": arrivals,
             }
         )
@@ -215,6 +226,8 @@ def _transit(root: dict[str, Any]) -> dict[str, Any] | None:
             {
                 "stop": _text(item.get("BUS_STN_NM")),
                 "ars_id": _text(item.get("BUS_ARS_ID")),
+                "lat": _number(item.get("BUS_STN_Y")),
+                "lng": _number(item.get("BUS_STN_X")),
                 "arrivals": arrivals,
             }
         )
@@ -230,8 +243,8 @@ def _bike(root: dict[str, Any]) -> dict[str, Any] | None:
                 "name": _text(item.get("SBIKE_SPOT_NM")),
                 "parked": _number(item.get("SBIKE_PARKING_CNT"), int),
                 "racks": _number(item.get("SBIKE_RACK_CNT"), int),
-                "lat": _number(item.get("SBIKE_X")),
-                "lng": _number(item.get("SBIKE_Y")),
+                "lat": _number(item.get("SBIKE_Y")),
+                "lng": _number(item.get("SBIKE_X")),
             }
         )
     return (
@@ -262,7 +275,7 @@ def _events(root: dict[str, Any]) -> list[EventItem]:
                 venue=venue,
                 lat=_number(item.get("EVENT_Y")),
                 lng=_number(item.get("EVENT_X")),
-                is_free=True if pay == "무료" else False if pay == "유료" else None,
+                is_free=True if pay in {"N", "무료"} else False if pay in {"Y", "유료"} else None,
                 url=_text(item.get("URL")),
                 thumbnail_url=_text(item.get("THUMBNAIL")),
             )
@@ -289,8 +302,17 @@ def _iso_or_none(value: object) -> str | None:
     return parsed.isoformat() if parsed else _text(value)
 
 
-def map_response(payload: dict[str, Any], *, include_raw: bool = False) -> PlaceObservation:
+def map_response(
+    payload: dict[str, Any],
+    *,
+    include_raw: bool = False,
+    expected_external_code: str | None = None,
+) -> PlaceObservation:
     root = _root(payload)
+    actual_external_code = _text(root.get("AREA_CD"))
+    if expected_external_code and actual_external_code != expected_external_code:
+        detail = f"expected={expected_external_code}, actual={actual_external_code}"
+        raise SeoulMappingError(f"요청 장소 코드와 응답이 다릅니다: {detail}")
     population = _population(root)
     observed_at = parse_kst(population.get("PPLTN_TIME"))
     if observed_at is None:

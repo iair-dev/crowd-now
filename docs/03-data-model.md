@@ -191,8 +191,8 @@ CREATE TABLE provider_quota (
 
 ## 4. 서울시 실시간 도시데이터 → 모델 매핑
 
-> 필드명은 2026-09 기준 공개 문서와 기존 활용 사례에서 정리한 것이다. **구현 첫 단계에서 실제 응답 샘플을
-> `backend/providers/seoul/fixtures/`에 저장해 이 표를 검증·수정한다.** 매퍼는 누락 필드를 `None`으로 처리한다.
+> 필드명은 2026-09-20 샘플키의 실제 light/full 응답을
+> `backend/providers/seoul/fixtures/`에 저장해 검증했다. 매퍼는 누락 필드를 `None`으로 처리한다.
 
 ### 4.1 인구·예측 (`citydata_ppltn`, `citydata`의 `LIVE_PPLTN_STTS`)
 
@@ -213,16 +213,16 @@ CREATE TABLE provider_quota (
 
 | 출처 블록 | 모델 컬럼 | 발췌 규칙 |
 | --- | --- | --- |
-| `ROAD_TRAFFIC_STTS.AVG_ROAD_DATA` (`ROAD_TRAFFIC_IDX`, `ROAD_TRAFFIC_SPD`, `ROAD_MSG`, `ROAD_TRFFIC_TIME`) | `traffic` | 원활=1, 서행=2, 정체=3. 링크별 상세(`ROAD_TRAFFIC_STTS[]`)는 저장하지 않음(용량 대비 가치 낮음) |
-| `PRK_STTS[]` (`PRK_NM`, `PRK_CD`, `CPCTY`, `CUR_PRK_CNT`, `CUR_PRK_TIME`, `PAY_YN`, `LAT`, `LNG`, 요금 필드) | `parking` | 주차장 목록 + 합계. 요금은 `extra`로 |
-| `SUB_STTS[]` (`SUB_STN_NM`, `SUB_STN_LINE`, `SUB_DETAIL[]`: `SUB_ARVL_MSG`, `SUB_ROUTE_NM`, `SUB_DIR`, `SUB_ARVTIME`…) | `transit.subway` | 역별 도착 메시지 상위 4건 |
-| `BUS_STN_STTS[]` (`BUS_STN_NM`, `BUS_ARS_ID`, `BUS_DETAIL[]`: `RTE_NM`, `BUS_ARVL_MSG`…) | `transit.bus` | 정류소별 도착 메시지 상위 4건 |
-| `SBIKE_STTS[]` (`SBIKE_SPOT_NM`, `SBIKE_SPOT_ID`, `SBIKE_PARKING_CNT`, `SBIKE_RACK_CNT`, `SBIKE_X`, `SBIKE_Y`) | `bike` | 대여소 목록 + 합계 |
-| `WEATHER_STTS[]` (`TEMP`, `SENSIBLE_TEMP`, `MAX_TEMP`, `MIN_TEMP`, `HUMIDITY`, `WIND_SPD`, `PRECPT_TYPE`, `PCP_MSG`, `UV_INDEX_LVL`, `UV_MSG`, `SUNRISE`, `SUNSET`, `WEATHER_TIME`, `FCST24HOURS[]`) | `weather` | 시간별 예보는 24건 유지 |
+| `ROAD_TRAFFIC_STTS.AVG_ROAD_DATA` (`ROAD_TRAFFIC_IDX`, `ROAD_TRAFFIC_SPD`, `ROAD_MSG`, `ROAD_TRAFFIC_TIME`) | `traffic` | 원활=1, 서행=2, 정체=3. 링크별 상세(`ROAD_TRAFFIC_STTS[]`)는 저장하지 않음(용량 대비 가치 낮음) |
+| `PRK_STTS[]` (`PRK_NM`, `PRK_CD`, `CPCTY`, `CUR_PRK_CNT`, `CUR_PRK_TIME`, `CUR_PRK_YN`, `PAY_YN`, `LAT`, `LNG`, 요금 필드) | `parking` | 전체 목록을 저장하되 용량·점유 합계는 `CUR_PRK_YN=Y`인 실시간 제공 주차장만 계산. 실시간 제공 개수 포함 |
+| `SUB_STTS[]` (`SUB_STN_NM`, `SUB_STN_LINE`, `SUB_STN_X/Y`, `SUB_DETAIL[]`: `SUB_ARMG1`, `SUB_ARVINFO`, `SUB_ROUTE_NM`, `SUB_DIR`, `SUB_ARVTIME`…) | `transit.subway` | 역 좌표(X=경도, Y=위도)와 도착 메시지 상위 4건 |
+| `BUS_STN_STTS[]` (`BUS_STN_NM`, `BUS_ARS_ID`, `BUS_STN_X/Y`, `BUS_DETAIL[]`: `RTE_NM`, `BUS_ARVL_MSG`…) | `transit.bus` | 정류소 좌표(X=경도, Y=위도)와 도착 메시지 상위 4건 |
+| `SBIKE_STTS[]` (`SBIKE_SPOT_NM`, `SBIKE_SPOT_ID`, `SBIKE_PARKING_CNT`, `SBIKE_RACK_CNT`, `SBIKE_X`, `SBIKE_Y`) | `bike` | 대여소 목록 + 합계. X=경도, Y=위도 |
+| `WEATHER_STTS[]` (`TEMP`, `SENSIBLE_TEMP`, `MAX_TEMP`, `MIN_TEMP`, `HUMIDITY`, `WIND_SPD`, `PRECPT_TYPE`, `PCP_MSG`, `UV_INDEX_LVL`, `UV_MSG`, `SUNRISE`, `SUNSET`, `WEATHER_TIME`, `FCST24HOURS[].RAIN_CHANCE`) | `weather` | 시간별 예보는 24건 유지 |
 | `WEATHER_STTS[]` (`PM10`, `PM10_INDEX`, `PM25`, `PM25_INDEX`, `AIR_IDX`, `AIR_IDX_MAIN`, `AIR_MSG`) | `air` | 대기질은 날씨와 분리 저장 |
-| `EVENT_STTS[]` (`EVENT_NM`, `EVENT_PERIOD`, `EVENT_PLACE`, `EVENT_X`, `EVENT_Y`, `PAY_YN`, `THUMBNAIL`, `URL`) | `events` | `EVENT_PERIOD` "YYYY-MM-DD~YYYY-MM-DD" 파싱 → `starts_on`, `ends_on`. 실패 시 `period_text`만 |
+| `EVENT_STTS[]` (`EVENT_NM`, `EVENT_PERIOD`, `EVENT_PLACE`, `EVENT_X`, `EVENT_Y`, `PAY_YN`, `THUMBNAIL`, `URL`) | `events` | `EVENT_PERIOD` 파싱. `PAY_YN=N`은 무료, `Y`는 유료, 누락은 알 수 없음 |
 | `CHARGER_STTS[]` | (MVP 미저장) | 전기차 충전소. 화면 요구가 생기면 `parking.chargers`로 |
-| `LIVE_CMRCL_STTS` (`AREA_CMRCL_LVL`, `AREA_SH_PAYMENT_CNT`, `AREA_SH_PAYMENT_AMT_MIN/MAX`, `CMRCL_RSB[]`, `CMRCL_TIME`) | `commercial` | v1. 상권 결제 수준 |
+| `LIVE_CMRCL_STTS` (`AREA_CMRCL_LVL`, `AREA_SH_PAYMENT_CNT`, `AREA_SH_PAYMENT_AMT_MIN/MAX`, `CMRCL_RSB[]`, `CMRCL_TIME`) | `commercial` | v1. 상권 결제 수준. `CMRCL_TIME` 형식은 `YYYYMMDD HHMM` |
 
 ### 4.3 장소 카테고리
 
