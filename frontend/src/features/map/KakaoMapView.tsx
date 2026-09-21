@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PlaceSummary } from '@/api/types';
 import { crowdToken } from '@/lib/crowd';
 import type { KakaoMap, KakaoOverlay } from './useKakaoLoader';
@@ -40,32 +40,53 @@ export function KakaoMapView({ places, selectedId, onSelect, center }: Props) {
   const map = useRef<KakaoMap | null>(null);
   const overlays = useRef<Map<number, KakaoOverlay>>(new Map());
   const fitted = useRef(false);
+  // 모바일에서는 목록 보기일 때 지도 칸이 display:none이다. Kakao는 생성 시점의 컨테이너
+  // 크기를 기억하므로 숨겨진 채로 만들면 0x0으로 굳어 타일도 축척도 어긋난다.
+  // 보일 때만 만들고, 다시 보일 때마다 크기를 재게 한다.
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (!container.current || !window.kakao?.maps || map.current) return;
+    const element = container.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setVisible(width > 0 && height > 0);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!visible || !container.current || !window.kakao?.maps) return;
+    if (map.current) {
+      // 숨겼다 다시 켠 경우다. 크기만 다시 재게 한다. 범위를 또 맞추면
+      // 사용자가 옮겨 둔 화면을 덮어쓴다.
+      map.current.relayout();
+      return;
+    }
     map.current = new window.kakao.maps.Map(container.current, {
       center: new window.kakao.maps.LatLng(center.lat, center.lng),
       // Kakao의 level은 숫자가 클수록 멀어진다. 다른 지도의 zoom과 반대라
       // 지역 설정값을 그대로 쓰면 너무 멀리서 시작한다. 아래에서 장소 범위에 맞춘다.
       level: KAKAO_FALLBACK_LEVEL,
     });
-  }, [center.lat, center.lng]);
+  }, [visible, center.lat, center.lng]);
 
   // 처음 장소가 들어오면 모두 보이도록 화면을 맞춘다. 이후 사용자의 조작을 덮지 않는다.
   useEffect(() => {
     const maps = window.kakao?.maps;
-    if (!maps || !map.current || fitted.current || places.length === 0) return;
+    if (!maps || !map.current || !visible || fitted.current || places.length === 0) return;
     const bounds = new maps.LatLngBounds();
     for (const place of places) bounds.extend(new maps.LatLng(place.lat, place.lng));
     if (!bounds.isEmpty()) {
       map.current.setBounds(bounds);
       fitted.current = true;
     }
-  }, [places]);
+  }, [places, visible]);
 
   useEffect(() => {
     const maps = window.kakao?.maps;
-    if (!maps || !map.current) return;
+    if (!maps || !map.current || !visible) return;
     const current = overlays.current;
     const seen = new Set<number>();
     for (const place of places) {
@@ -87,7 +108,7 @@ export function KakaoMapView({ places, selectedId, onSelect, center }: Props) {
         current.delete(id);
       }
     }
-  }, [places, selectedId, onSelect]);
+  }, [places, selectedId, onSelect, visible]);
 
   useEffect(() => {
     const maps = window.kakao?.maps;
