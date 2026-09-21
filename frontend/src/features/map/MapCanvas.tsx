@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { PlaceSummary } from '@/api/types';
 import { useConfig } from '@/api/queries';
 import { KakaoMapView } from './KakaoMapView';
@@ -21,6 +22,15 @@ export function MapCanvas(props: Props) {
   const appKey = config?.map.app_key?.trim();
   const state = useKakaoLoader(appKey || undefined);
 
+  useEffect(() => {
+    if (state === 'failed') {
+      // 등록되지 않은 도메인에서는 SDK 응답이 차단된다(ERR_BLOCKED_BY_ORB).
+      console.warn(
+        `지도 SDK를 불러오지 못했습니다. Kakao Developers 앱의 플랫폼 도메인에 ${window.location.origin} 이(가) 등록되어 있는지 확인하세요.`,
+      );
+    }
+  }, [state]);
+
   if (appKey && state === 'ready') return <KakaoMapView {...props} />;
   if (appKey && state === 'loading') {
     return (
@@ -29,5 +39,12 @@ export function MapCanvas(props: Props) {
       </div>
     );
   }
-  return <PlotMap places={props.places} selectedId={props.selectedId} onSelect={props.onSelect} />;
+  return (
+    <PlotMap
+      places={props.places}
+      selectedId={props.selectedId}
+      onSelect={props.onSelect}
+      reason={state === 'failed' ? 'load-failed' : 'no-key'}
+    />
+  );
 }

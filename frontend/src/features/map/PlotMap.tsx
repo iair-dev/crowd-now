@@ -6,6 +6,8 @@ interface Props {
   places: PlaceSummary[];
   selectedId: number | null;
   onSelect: (id: number) => void;
+  /** 지도를 쓰지 못하는 이유. 화면 안내 문구만 달라진다 */
+  reason?: 'no-key' | 'load-failed';
 }
 
 const PADDING = 0.02;
@@ -14,7 +16,7 @@ const PADDING = 0.02;
  * 지도 SDK 키가 없을 때 쓰는 좌표 플롯.
  * 실제 지도는 아니지만 장소의 공간 분포와 혼잡도 분포를 함께 볼 수 있다.
  */
-export function PlotMap({ places, selectedId, onSelect }: Props) {
+export function PlotMap({ places, selectedId, onSelect, reason = 'no-key' }: Props) {
   const bounds = useMemo(() => {
     if (places.length === 0) return { minLat: 37.42, maxLat: 37.7, minLng: 126.76, maxLng: 127.18 };
     const lats = places.map((p) => p.lat);
@@ -44,7 +46,9 @@ export function PlotMap({ places, selectedId, onSelect }: Props) {
         aria-hidden="true"
       />
       <p className="absolute left-3 top-3 z-10 rounded-md bg-surface-raised/90 px-2 py-1 text-xs text-ink-muted">
-        지도 키가 없어 좌표 분포로 표시합니다
+        {reason === 'load-failed'
+          ? '지도를 불러오지 못해 좌표 분포로 표시합니다'
+          : '지도 키가 없어 좌표 분포로 표시합니다'}
       </p>
       <ul className="absolute inset-0 m-0 list-none p-0">
         {places.map((place) => {
