@@ -1,7 +1,9 @@
 # 스키마 생성·갱신. ArgoCD가 동기화 전에 한 번 돌립니다(PreSync 훅).
 #
-# 마이그레이션 SQL이 런타임 이미지에 들어 있어 앱 CLI를 그대로 씁니다.
-# `cli migrate`는 crowd_now.schema_migrations에 없는 파일만 적용하므로 여러 번 돌려도 안전합니다.
+# 마이그레이션 SQL과 장소 시드가 런타임 이미지에 들어 있어 앱 CLI를 그대로 씁니다.
+# `cli migrate`는 schema_migrations에 없는 파일만 적용하고 `seed-places`는 UPSERT라
+# 여러 번 돌려도 안전합니다. 시드를 여기서 함께 넣어야 새 클러스터에 배포했을 때
+# 장소 목록이 비어 있지 않습니다.
 ---
 apiVersion: batch/v1
 kind: Job
@@ -27,7 +29,12 @@ spec:
       containers:
         - name: migrate
           image: icn.ocir.io/cnllupo1f1x2/crowd-now:9000551e6d9e962b8a92c89138f8acf293ce66a7
-          command: ["python", "-m", "backend.cli", "migrate"]
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              python -m backend.cli migrate
+              python -m backend.cli seed-places --provider seoul
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}

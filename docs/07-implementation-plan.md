@@ -11,9 +11,9 @@
 | 0-2 | 서울 열린데이터광장 회원가입 → 인증키 발급 | `SEOUL_OPENAPI_KEY` |
 | 0-3 | ~~장소 목록 파일 다운로드~~ **완료.** `scripts/build-seed.py`가 자동으로 받는다 | `places.json` (121곳) |
 | 0-4 | Kakao Developers 앱 생성, JavaScript 키, 플랫폼 도메인 등록 (`http://localhost:5173`, `https://crowd.iair.dev`) | `KAKAO_MAP_APP_KEY` |
-| 0-5 | GitHub 저장소 `iair-dev/crowd-now` 생성(private), Actions 시크릿 `OCIR_USERNAME`/`OCIR_TOKEN` 등록 | 4단계에서 필요 |
+| 0-5 | ~~GitHub 저장소 생성, Actions 시크릿 등록~~ **완료** | `git@github.com:iair-dev/crowd-now.git` |
 
-0-2·0-3·0-4는 완료했다. 남은 준비는 0-1(서비스명 확정)과 0-5(GitHub 저장소·OCIR 시크릿)다.
+0-2·0-3·0-4·0-5는 완료했다. 0-1(서비스명)은 `crowd-now`로 굳었다.
 
 ## 1. 데이터 파이프라인
 
@@ -88,11 +88,14 @@
 
 ## 4. 배포
 
+4-1~4-7 완료(2026-09-21). https://crowd.iair.dev 에서 동작하며 수집기가 주요 20곳을 30분 주기로
+갱신한다. 남은 것은 4-8(갤러리 등록)이다.
+
 | # | 작업 |
 | --- | --- |
 | 4-1 | `Dockerfile`(3단계, arm64, UID 10001), `.dockerignore`, `compose.yaml`(api 8100, collector, iair-network) |
 | 4-2 | `k8s/deployment-api.yaml`(Deployment+Service+Ingress), `k8s/deployment-collector.yaml`(Recreate, exec liveness) |
-| 4-3 | `k8s/migration-job.yaml`(ConfigMap + PreSync Job, `schema_migrations` 기준 적용) |
+| 4-3 | `k8s/migration-job.yaml`(PreSync Job이 마이그레이션과 장소 시드를 함께 적용) |
 | 4-4 | `scripts/seal-secret.sh` → `k8s/sealed-secret.yaml` (SEOUL_OPENAPI_KEY, ADMIN_SECRET, KAKAO_MAP_APP_KEY) |
 | 4-5 | `postgres-credentials` 시크릿을 `crowd` 네임스페이스로 복사, `ocir-cred` 생성 (infra/oracle/registry 스크립트) |
 | 4-6 | `.github/workflows/deploy.yml` (기존 템플릿, 태그 치환 대상 2파일), `argocd/application.yaml` 적용 |
