@@ -257,8 +257,10 @@ CREATE TABLE provider_quota (
 
 ## 7. 시드 데이터 형식
 
-`backend/providers/seoul/places.json` — 서울 열린데이터광장의 "주요 120장소 목록" 엑셀에서 변환한다.
-좌표는 엑셀에 없으면 장소명으로 1회 지오코딩해 채우고 결과를 파일에 고정한다(런타임 지오코딩 없음).
+`backend/providers/seoul/places.json` — `scripts/build-seed.py`가 두 공개 소스를 합쳐 만든다.
+장소 코드·한글·영문 이름·분류는 데이터셋 첨부 엑셀("서울시 주요 121장소 목록.xlsx", 2026-04-14 기준 121곳),
+좌표는 서울시 실시간 도시데이터 웹서비스의 장소 목록 API에서 받는다. 두 소스를 이름으로 맞추며
+표기 차이(가운뎃점·괄호·공백)를 정규화한다. 런타임 지오코딩은 하지 않는다.
 
 ```json
 {
@@ -276,4 +278,4 @@ CREATE TABLE provider_quota (
 ```
 
 `python -m backend.cli seed-places --provider seoul`이 이 파일을 `regions`, `places`에 UPSERT한다.
-장소가 추가·변경되면 파일을 고치고 다시 실행한다.
+장소가 추가·변경되면 `build-seed.py`를 다시 실행한 뒤 시드를 반영한다.

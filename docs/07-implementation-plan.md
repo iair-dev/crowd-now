@@ -9,16 +9,16 @@
 | --- | --- | --- |
 | 0-1 | 서비스명 확정 (`crowd-now` 유지 여부) | 저장소·이미지·네임스페이스·도메인 이름 |
 | 0-2 | 서울 열린데이터광장 회원가입 → 인증키 발급 | `SEOUL_OPENAPI_KEY` |
-| 0-3 | "서울시 주요 120장소 목록" 파일 다운로드 | `scripts/` 입력 파일 |
+| 0-3 | ~~장소 목록 파일 다운로드~~ **완료.** `scripts/build-seed.py`가 자동으로 받는다 | `places.json` (121곳) |
 | 0-4 | Kakao Developers 앱 생성, JavaScript 키, 플랫폼 도메인 등록 (`http://localhost:5173`, `https://crowd.iair.dev`) | `KAKAO_MAP_APP_KEY` |
 | 0-5 | GitHub 저장소 `iair-dev/crowd-now` 생성(private), Actions 시크릿 `OCIR_USERNAME`/`OCIR_TOKEN` 등록 | 4단계에서 필요 |
 
-0-2·0-3은 1단계에 필수, 0-4는 3단계, 0-5는 4단계에 필요하다.
+0-2·0-3·0-4는 완료했다. 남은 준비는 0-1(서비스명 확정)과 0-5(GitHub 저장소·OCIR 시크릿)다.
 
 ## 1. 데이터 파이프라인
 
-1-1~1-12의 코드 구현은 완료됐다. 전체 완료 기준 중 공식 엑셀 기반 120장소 시드와 30분 실운영 검증은
-해당 시드를 반영한 뒤 수행한다.
+1단계 완료. 공식 목록 기반 121장소 시드까지 반영했고(`scripts/build-seed.py`), 티어1 20곳
+실수집으로 동작을 확인했다. 남은 것은 Collector 장기 실행 관찰뿐이다.
 
 | # | 작업 | 메모 |
 | --- | --- | --- |
@@ -27,7 +27,7 @@
 | 1-3 | `migrations/0001_init.sql` + `cli migrate` (`schema_migrations` 기준 미적용 파일만 실행) | 03-data-model.md 3장 |
 | 1-4 | `scripts/fetch-sample.sh`: 인증키로 `citydata`·`citydata_ppltn` 응답 2~3개 장소를 `fixtures/`에 저장 | **매핑 표 검증의 근거**. 샘플키 모드는 광화문·덕수궁만 |
 | 1-5 | `providers/seoul/mapper.py` + `test_seoul_mapper.py` (픽스처 기반) | 필드 누락은 None. 03 문서 4장 매핑 표를 실제 응답에 맞게 수정 |
-| 1-6 | `scripts/seed-from-xlsx.py` → `places.json`, `cli seed-places` | 좌표 없는 장소는 지오코딩 1회 후 파일 고정 |
+| 1-6 | `scripts/build-seed.py` → `places.json`, `cli seed-places` | 공식 엑셀(코드·이름)과 장소 목록 API(좌표)를 이름으로 병합 |
 | 1-7 | `providers/seoul/client.py` (httpx, tenacity 백오프, `RESULT.CODE` 해석), `provider.py` | |
 | 1-8 | `scheduling/planner.py` + `test_planner.py`: 티어 주기, 예산 잔량÷남은 시간, 만기 선택 | 국면 A 설정(20곳·30분) 기본 |
 | 1-9 | `scheduling/runner.py` + `test_runner.py`(respx로 429/500/타임아웃): 순차 실행, 서킷, `collect_runs`, 시간별 quota 증가 | 실패한 장소의 다음 만기를 백오프 뒤로 이동. `Plan.deferred_count > 0`이 지속되면 설정 경고. 일일 한도 초과 코드는 KST 자정까지 중단 |
@@ -36,7 +36,7 @@
 | 1-12 | `scheduling/jobs.py` retention (일 1회) | baseline은 v1 |
 
 **완료 기준**
-- `npm run migrate && npm run seed` 후 `places` 120행.
+- `npm run migrate && npm run seed` 후 `places` 121행. (확인: 티어 1/2/3 = 20/82/19)
 - `npm run dev:collector`를 30분 돌리면 티어1 20곳의 `place_latest`가 채워지고 최근 1시간
   `provider_quota.used` 합계가 40 이하.
 - 매퍼 테스트가 픽스처 3종을 통과하고, 러너 테스트가 429 → 백오프 → 성공 시나리오를 통과.

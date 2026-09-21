@@ -1,20 +1,20 @@
 # crowd-now (가칭) — 지금 어디 갈까
 
-서울 주요 120개 장소의 **실시간 혼잡도**와 주변 정보(예측 인구, 날씨·대기질, 도로 소통, 주차장,
+서울 주요 121개 장소의 **실시간 혼잡도**와 주변 정보(예측 인구, 날씨·대기질, 도로 소통, 주차장,
 지하철·버스 도착, 따릉이, 문화행사)를 한 화면에서 비교·조회하는 웹 서비스입니다.
 첫 지역은 서울(서울시 실시간 도시데이터)이고, 지역·데이터 소스를 플러그인 방식으로 늘려
 **여러 지역의 혼잡도 정보를 다루는 플랫폼**으로 확장합니다.
 
 > **현재 상태: MVP 동작.** 구현 계획 1~3단계(수집 파이프라인, 읽기 API, 웹 화면)를 구현했습니다.
-> 지도·목록·상세·랭킹이 동작하고 서울 실키로 수집이 됩니다. 남은 것은 공식 엑셀 기반
-> 120장소 시드와 4단계 배포입니다.
+> 지도·목록·상세·랭킹이 동작하고, 서울 실키로 121장소 시드와 수집까지 확인했습니다.
+> 남은 것은 4단계 배포입니다.
 > 서비스명 `crowd-now`는 가칭이며 저장소명·이미지명·도메인(`crowd.iair.dev`)에만 쓰이므로
 > 바꾸기 쉽습니다.
 
 ## 실행
 
-Python 3.12와 [uv](https://docs.astral.sh/uv/)가 필요합니다. 화면까지 보려면 Node.js 22도 필요한데,
-호스트에 없으면 `scripts/node.sh`가 컨테이너로 대신 실행합니다.
+Python 3.12와 [uv](https://docs.astral.sh/uv/), Node.js 22가 필요합니다.
+Node.js가 없는 환경에서는 `./scripts/node.sh npm ...`이 컨테이너로 대신 실행합니다.
 
 ```bash
 cp .env.example .env          # DATABASE_URL과 SEOUL_OPENAPI_KEY를 채웁니다
@@ -22,9 +22,9 @@ uv sync
 uv run python -m backend.cli migrate
 uv run python -m backend.cli seed-places --provider seoul
 
-# 화면 빌드 (호스트에 Node.js가 있으면 npm --prefix frontend 로 바꿔도 됩니다)
-./scripts/node.sh npm install
-./scripts/node.sh npm run build
+# 화면 빌드
+npm --prefix frontend install
+npm --prefix frontend run build
 
 # API + 화면을 한 프로세스로 띄웁니다
 uv run uvicorn backend.main:app --port 8000
@@ -46,19 +46,34 @@ uv run python -m backend.cli healthcheck                          # 최근 성�
 
 ```bash
 uv run uvicorn backend.main:app --port 8000 --reload
-NODE_PORTS=5173 ./scripts/node.sh npm run dev
+npm --prefix frontend run dev
 ```
 
 인증키가 없으면 서울시 샘플키로 광화문·덕수궁 한 곳만 조회됩니다.
 Kakao 지도 키(`KAKAO_MAP_APP_KEY`)가 없으면 지도 대신 좌표 분포로 표시하며, 나머지 기능은 그대로 동작합니다.
+
+### 장소 시드
+
+121장소 시드는 두 공개 소스를 합쳐 만듭니다. 목록이 바뀌면 다시 실행하세요.
+
+```bash
+uv run --with openpyxl python scripts/build-seed.py    # places.json 재생성
+uv run python -m backend.cli seed-places --provider seoul
+```
+
+- 코드·한글·영문 이름·분류: 데이터셋 `OA-21778` 첨부 "서울시 주요 121장소 목록.xlsx"
+- 장소 중심 좌표: 서울시 실시간 도시데이터 웹서비스의 장소 목록 API
+
+두 소스를 이름으로 맞추므로 표기가 바뀌면 어떤 장소인지 알리고 실패합니다.
+일일 한도가 풀리기 전에는 티어1 20곳만 수집하고 나머지는 "수집 대기"로 표시됩니다.
 
 ## 테스트
 
 ```bash
 uv run pytest -q                      # 백엔드 단위 테스트. DB 없이 동작
 uv run ruff check .
-./scripts/node.sh npm test            # 화면 단위·렌더링 테스트
-./scripts/node.sh npm run lint
+npm --prefix frontend run test        # 화면 단위·렌더링 테스트
+npm --prefix frontend run lint
 
 # 저장 트랜잭션까지 실제 PostgreSQL로 검증하려면 빈 테스트 DB를 가리킵니다.
 # 이 DB의 crowd_now 스키마는 매 실행마다 삭제·재생성되므로 개발용 DB를 넣지 마세요.

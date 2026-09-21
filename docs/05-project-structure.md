@@ -40,7 +40,7 @@ crowd-now/
 │   │       ├── client.py              # httpx 호출, URL 조립, 재시도(tenacity)
 │   │       ├── mapper.py              # citydata JSON → PlaceObservation
 │   │       ├── provider.py            # SeoulCitydataProvider
-│   │       ├── places.json            # 시드 (120장소)
+│   │       ├── places.json            # 시드 (121장소)
 │   │       └── fixtures/              # 실제 응답 샘플 (테스트·매퍼 검증)
 │   ├── scheduling/
 │   │   ├── planner.py                 # 만기 장소 선택, 예산 계산, 티어 주기
@@ -109,7 +109,8 @@ crowd-now/
 ├── scripts/
 │   ├── seal-secret.sh                 # 기존 프로젝트 스크립트 복사
 │   ├── fetch-sample.sh                # 인증키로 샘플 응답을 fixtures/에 저장
-│   └── seed-from-xlsx.py              # 서울시 120장소 엑셀 → places.json
+│   ├── build-seed.py                  # 공식 목록 + 좌표 API → places.json
+│   └── node.sh                        # Node.js 없는 호스트에서 npm 실행
 └── .github/workflows/deploy.yml       # arm64 빌드 → OCIR → k8s/*.yaml 태그 치환
 ```
 
