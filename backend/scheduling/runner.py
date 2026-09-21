@@ -124,6 +124,7 @@ class Runner:
                 quota_attempts += self._record_quota(attempted_at)
                 failed += 1
                 errors.append(f"{task.place.external_code}: {error}")
+                self._log_failure(task, error)
                 stop = self._handle_provider_failure(task, error, attempted_at)
                 if stop:
                     for pending in plan.tasks[index:]:
@@ -178,6 +179,20 @@ class Runner:
         )
         return await (
             self.provider.fetch_full(place) if task.kind == "full" else self.provider.fetch_light(place)
+        )
+
+    def _log_failure(self, task: CollectionTask, error: Exception) -> None:
+        """실패는 collect_runs에만 쌓이면 원인을 찾기 어렵다. 장소와 코드를 로그에 남긴다."""
+        self.logger.warning(
+            "수집 실패: %s",
+            error,
+            extra={
+                "provider": self.provider.code,
+                "place_id": task.place.id,
+                "kind": task.kind,
+                "code": getattr(error, "code", None),
+                "http_status": getattr(error, "http_status", None),
+            },
         )
 
     def _handle_provider_failure(self, task: CollectionTask, error: Exception, now: datetime) -> bool:

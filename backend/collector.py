@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -58,10 +59,27 @@ class Collector:
             self._quota(now),
             now,
         )
+        started = time.monotonic()
         result = await self.runner.run(plan)
+        # 할 일이 없는 tick이 대부분이다. 실제로 호출한 회차만 남겨 로그를 읽을 수 있게 둔다.
+        if result.requested:
+            self.logger.info(
+                "수집 회차 완료",
+                extra={
+                    "provider": self.provider.code,
+                    "requested": result.requested,
+                    "succeeded": result.succeeded,
+                    "failed": result.failed,
+                    "quota_used": result.quota_attempts,
+                    "duration_ms": round((time.monotonic() - started) * 1000),
+                },
+            )
         retention = self.jobs.run_due(self.clock())
         if retention:
-            self.logger.info("보존 정책 정리 완료", extra={"retention": retention})
+            summary = (
+                f"스냅샷 {retention.snapshots} 행사 {retention.events} 실행 {retention.collect_runs}"
+            )
+            self.logger.info("보존 정책 정리 완료", extra={"retention": summary})
         return result
 
     async def collect_once(self, *, kind: CollectionKind, limit: int) -> RunResult:

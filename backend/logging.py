@@ -11,7 +11,19 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
-        for key in ("provider", "kind", "place_id", "duration_ms", "quota_used"):
+        for key in (
+            "provider",
+            "kind",
+            "place_id",
+            "duration_ms",
+            "quota_used",
+            "code",
+            "http_status",
+            "requested",
+            "succeeded",
+            "failed",
+            "retention",
+        ):
             if hasattr(record, key):
                 payload[key] = getattr(record, key)
         if record.exc_info:
