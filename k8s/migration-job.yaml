@@ -1,0 +1,47 @@
+# 스키마 생성·갱신. ArgoCD가 동기화 전에 한 번 돌립니다(PreSync 훅).
+#
+# 마이그레이션 SQL이 런타임 이미지에 들어 있어 앱 CLI를 그대로 씁니다.
+# `cli migrate`는 crowd_now.schema_migrations에 없는 파일만 적용하므로 여러 번 돌려도 안전합니다.
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: crowd-now-migrate
+  namespace: crowd
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    # 다음 동기화 때 같은 이름으로 다시 만들 수 있게 먼저 지웁니다.
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      imagePullSecrets:
+        - name: ocir-cred
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+      containers:
+        - name: migrate
+          image: icn.ocir.io/cnllupo1f1x2/crowd-now:latest
+          command: ["python", "-m", "backend.cli", "migrate"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: {name: postgres-credentials, key: password}
+            - name: DATABASE_URL
+              value: postgresql://iair:$(PGPASSWORD)@postgres.database.svc.cluster.local:5432/iair
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+            limits:   {cpu: 200m, memory: 256Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tmp, emptyDir: {}}

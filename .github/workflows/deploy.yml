@@ -1,0 +1,88 @@
+# git push → arm64 이미지 빌드 → OCIR 푸시 → 매니페스트 태그 갱신
+# /workspace/infra/oracle/registry/templates/github-workflow.yml 을 따릅니다.
+#
+# 저장소 Settings → Secrets and variables → Actions 에 등록할 것:
+#   OCIR_USERNAME, OCIR_TOKEN
+name: build-and-deploy
+
+on:
+  push:
+    branches: [main]
+    # 문서만 고쳤을 때는 이미지를 다시 굽지 않습니다.
+    paths-ignore: ['README.md', '**/*.md', 'docs/**']
+  workflow_dispatch:
+
+env:
+  REGISTRY: icn.ocir.io
+  NAMESPACE: cnllupo1f1x2
+  IMAGE: ${{ github.event.repository.name }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: crowd
+          POSTGRES_PASSWORD: crowd
+          POSTGRES_DB: crowd_test
+        options: >-
+          --health-cmd pg_isready --health-interval 10s
+          --health-timeout 5s --health-retries 5
+        ports: ['5432:5432']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v5
+        with: {enable-cache: true}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm, cache-dependency-path: frontend/package-lock.json}
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      # 저장 트랜잭션까지 실제 PostgreSQL로 검증합니다.
+      - run: uv run pytest -q
+        env:
+          TEST_DATABASE_URL: postgresql://crowd:crowd@127.0.0.1:5432/crowd_test
+      - run: npm ci --prefix frontend
+      - run: npm --prefix frontend run lint
+      - run: npm --prefix frontend run test
+      - run: npm --prefix frontend run build
+
+  build:
+    needs: test
+    # 클러스터가 arm64이므로 arm64 네이티브 러너에서 빌드합니다. QEMU가 필요 없습니다.
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: write        # 매니페스트 태그 커밋용
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.OCIR_USERNAME }}
+          password: ${{ secrets.OCIR_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # GitOps: 매니페스트의 이미지 태그를 커밋 SHA로 바꿔 push합니다.
+      # api·collector·migration 세 곳을 함께 치환합니다.
+      - name: bump image tag
+        run: |
+          sed -i "s|image: .*/${IMAGE}:.*|image: ${REGISTRY}/${NAMESPACE}/${IMAGE}:${GITHUB_SHA}|" \
+            k8s/deployment-api.yaml k8s/deployment-collector.yaml k8s/migration-job.yaml
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add k8s/
+          git diff --staged --quiet || git commit -m "deploy: ${IMAGE}:${GITHUB_SHA::7}"
+          git push

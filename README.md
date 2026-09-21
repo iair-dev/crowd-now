@@ -85,6 +85,72 @@ Collector는 같은 관측시각의 중복 스냅샷을 만들지 않고 최신 
 최신값이 참조하지 않는 90일 이전 스냅샷, 60일 이전 행사, 30일 이전 실행 이력을 배치 삭제합니다.
 HTTP 예외의 URL에 포함된 서울시 인증키는 저장·로그 전에 `***`로 마스킹됩니다.
 
+## k3s 배포 (production)
+
+GitHub Actions가 arm64 이미지를 빌드해 OCIR에 올리고, ArgoCD가 `k8s/`를 동기화합니다.
+인프라 구성은 [/workspace/infra/oracle](../../infra/oracle/README.md)를 보세요.
+
+| 항목 | 값 |
+| --- | --- |
+| URL | https://crowd.iair.dev |
+| 네임스페이스 | `crowd` |
+| 이미지 | `icn.ocir.io/cnllupo1f1x2/crowd-now` |
+| DB | `postgres.database.svc.cluster.local:5432` (클러스터 내부 전용) |
+| 파드 | `crowd-now-api`(RollingUpdate), `crowd-now-collector`(Recreate) |
+
+수집기는 **반드시 1개만** 떠야 합니다. 겹쳐 돌면 같은 장소를 두 번 호출해 일일 예산을 두 배로 씁니다.
+
+### 최초 1회 준비
+
+```bash
+export KUBECONFIG=~/.kube/config-production
+
+# 1. 이미지 풀 시크릿과 DB 자격증명
+/workspace/infra/oracle/registry/ocir-pull-secret.sh crowd
+kubectl -n database get secret postgres-credentials -o yaml   | sed 's/namespace: database/namespace: crowd/' | kubectl apply -f -
+
+# 2. 앱 시크릿 봉인 (서울 인증키, Kakao 키, 관리 토큰)
+./scripts/seal-secret.sh
+
+# 3. GitHub 저장소를 만들고 Actions 시크릿 OCIR_USERNAME / OCIR_TOKEN 등록
+#    /workspace/infra/oracle/registry/sync-github-secrets.sh 로 일괄 등록 가능
+
+# 4. ArgoCD에 등록
+kubectl apply -f argocd/application.yaml
+```
+
+네임스페이스는 ArgoCD의 `CreateNamespace=true`가 만듭니다. 1·2번은 그보다 먼저 실행해야 하므로
+`kubectl create namespace crowd`를 한 번 해 두면 됩니다.
+
+### 배포 흐름
+
+`main`에 push하면 Actions가 테스트(실제 PostgreSQL 포함) → arm64 빌드 → OCIR 푸시 →
+매니페스트 태그 갱신 커밋을 하고, ArgoCD가 그 커밋을 감지해 동기화합니다.
+동기화 전에 PreSync 훅으로 `crowd-now-migrate` Job이 돌아 미적용 마이그레이션만 반영합니다.
+
+### 배포 후 할 일
+
+열린데이터광장 **활용사례(갤러리)에 서비스 URL과 인증키를 등록**하면 일일 1,000회 한도가 풀립니다.
+등록이 확인되면 수집 범위를 넓힙니다.
+
+```
+SEOUL_DAILY_QUOTA=0            # 무제한
+SEOUL_ACTIVE_PLACE_LIMIT=0     # 121곳 전체
+SEOUL_LIGHT_INTERVAL_MIN=5,10,15
+SEOUL_FULL_INTERVAL_MIN=10,30,60
+```
+
+이 값은 `k8s/deployment-collector.yaml`의 `env`에 넣습니다(시크릿이 아니므로 봉인할 필요 없습니다).
+전환 후 하루 호출량은 약 19,700회, 평균 0.23 req/s입니다.
+
+### 로컬에서 운영과 같은 이미지 띄우기
+
+```bash
+docker compose up -d --build     # api(8100) + collector
+docker compose logs -f collector
+```
+
+
 ## 문서
 
 | 문서 | 내용 |

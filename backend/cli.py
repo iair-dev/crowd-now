@@ -71,7 +71,7 @@ async def collect_once_command(settings: Settings, kind: str, limit: int) -> Non
         await runtime.close()
 
 
-def healthcheck_command(settings: Settings, max_age_min: int) -> None:
+def healthcheck_command(settings: Settings, max_age_min: int, allow_empty: bool = False) -> None:
     from backend.repositories.ops import OpsRepository
 
     database = from_settings(settings, min_size=1, max_size=1)
@@ -81,6 +81,10 @@ def healthcheck_command(settings: Settings, max_age_min: int) -> None:
     finally:
         database.close()
     if last_success is None:
+        # 갓 배포해 수집 이력이 없을 때 실패로 보면 기동 직후 재시작을 반복한다.
+        if allow_empty:
+            print("아직 수집 이력이 없습니다. 기동 직후로 간주합니다.")
+            return
         raise SystemExit("Collector 성공 이력이 없습니다.")
     age = datetime.now(UTC) - last_success.astimezone(UTC)
     if age > timedelta(minutes=max_age_min):
@@ -104,6 +108,11 @@ def parser() -> argparse.ArgumentParser:
     collect.add_argument("--limit", type=int, default=1)
     health = commands.add_parser("healthcheck", help="DB의 최근 Collector 성공 여부 확인")
     health.add_argument("--max-age-min", type=int, default=120)
+    health.add_argument(
+        "--allow-empty",
+        action="store_true",
+        help="수집 이력이 없어도 정상으로 본다. 기동 직후 프로브용",
+    )
     return root
 
 
@@ -123,7 +132,7 @@ def main() -> None:
             raise SystemExit("--limit은 1 이상이어야 합니다.")
         asyncio.run(collect_once_command(settings, args.kind, args.limit))
     elif args.command == "healthcheck":
-        healthcheck_command(settings, args.max_age_min)
+        healthcheck_command(settings, args.max_age_min, args.allow_empty)
 
 
 if __name__ == "__main__":

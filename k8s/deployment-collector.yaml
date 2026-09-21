@@ -1,0 +1,65 @@
+# 수집기. API와 같은 이미지를 쓰고 명령만 다릅니다.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crowd-now-collector
+  namespace: crowd
+spec:
+  replicas: 1
+  # 파드가 겹치면 같은 장소를 두 번 호출해 일일 예산을 두 배로 씁니다.
+  # RollingUpdate가 아니라 Recreate여야 하는 이유입니다.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: crowd-now-collector}
+  template:
+    metadata:
+      labels: {app: crowd-now-collector}
+    spec:
+      imagePullSecrets:
+        - name: ocir-cred
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+      containers:
+        - name: collector
+          image: icn.ocir.io/cnllupo1f1x2/crowd-now:latest
+          command: ["python", "-m", "backend.collector"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: {name: postgres-credentials, key: password}
+            - name: DATABASE_URL
+              value: postgresql://iair:$(PGPASSWORD)@postgres.database.svc.cluster.local:5432/iair
+          envFrom:
+            - secretRef: {name: crowd-now}
+          # 프로세스는 살아 있는데 수집 루프만 멈춘 상태를 잡습니다.
+          # 티어1 주기가 30분이라 180분을 넘겨 성공이 없으면 비정상으로 봅니다.
+          # 갓 배포해 이력이 없을 때는 --allow-empty로 재시작 반복을 막습니다.
+          livenessProbe:
+            exec:
+              command:
+                - python
+                - -m
+                - backend.cli
+                - healthcheck
+                - --max-age-min
+                - "180"
+                - --allow-empty
+            initialDelaySeconds: 60
+            periodSeconds: 300
+            timeoutSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 50m,  memory: 128Mi}
+            limits:   {cpu: 300m, memory: 256Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tmp, emptyDir: {}}

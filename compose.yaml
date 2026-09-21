@@ -1,0 +1,37 @@
+# 로컬에서 운영과 같은 이미지를 띄워 봅니다. DB는 infra의 iair-postgres를 씁니다.
+#   docker compose up -d --build
+name: crowd-now
+
+services:
+  api:
+    build: .
+    image: crowd-now:local
+    container_name: crowd-now-api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${APP_PORT:-8100}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # 컨테이너 안에서는 호스트의 127.0.0.1이 아니라 컨테이너 이름으로 붙습니다.
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgresql://iair:changeme@iair-postgres:5432/iair}
+    networks: [iair-network]
+
+  collector:
+    build: .
+    image: crowd-now:local
+    container_name: crowd-now-collector
+    restart: unless-stopped
+    # 수집기가 겹쳐 돌면 예산을 두 배로 씁니다. 항상 1개만 띄웁니다.
+    command: ["python", "-m", "backend.collector"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgresql://iair:changeme@iair-postgres:5432/iair}
+    networks: [iair-network]
+
+networks:
+  iair-network:
+    external: true
