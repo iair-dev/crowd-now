@@ -6,6 +6,9 @@ import type { KakaoMap, KakaoOverlay } from './useKakaoLoader';
 
 /** 장소 범위를 계산하기 전에 쓰는 초기 축척. 서울 전역이 들어오는 값이다. */
 const KAKAO_FALLBACK_LEVEL = 8;
+/** Kakao의 level은 작을수록 가깝다. 장소를 고르면 동네가, 시설을 고르면 길이 보이게 당긴다. */
+const PLACE_LEVEL = 6;
+const FACILITY_LEVEL = 4;
 
 interface Props {
   places: PlaceSummary[];
@@ -200,16 +203,23 @@ export function KakaoMapView({
 
   useEffect(() => {
     const maps = window.kakao?.maps;
-    if (!maps || !map.current) return;
+    const instance = map.current;
+    if (!maps || !instance) return;
+    // 서울 전역 축척에서는 옮기기만 해서는 어디를 가리키는지 알 수 없다. 함께 당긴다.
+    // 이미 더 가까이 보고 있으면 건드리지 않는다. 사용자가 맞춰 둔 축척을 밀어내지 않기 위해서다.
+    const move = (lat: number, lng: number, level: number) => {
+      if (instance.getLevel() > level) instance.setLevel(level);
+      instance.panTo(new maps.LatLng(lat, lng));
+    };
     // 시설을 고르면 그쪽이 우선이다. 장소 중심으로 되돌리면 고른 것이 화면 밖으로 나간다.
     const facility = facilities.find((item) => item.key === focusedKey);
     if (facility) {
-      map.current.panTo(new maps.LatLng(facility.lat, facility.lng));
+      move(facility.lat, facility.lng, FACILITY_LEVEL);
       return;
     }
     if (selectedId == null) return;
     const place = places.find((item) => item.id === selectedId);
-    if (place) map.current.panTo(new maps.LatLng(place.lat, place.lng));
+    if (place) move(place.lat, place.lng, PLACE_LEVEL);
   }, [selectedId, places, focusedKey, facilities]);
 
   useEffect(() => {

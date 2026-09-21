@@ -32,6 +32,7 @@ export interface KakaoMap {
   setCenter(point: KakaoLatLng): void;
   /** 컨테이너 크기가 바뀐 뒤 지도에 새 크기를 다시 재게 한다. */
   relayout(): void;
+  getLevel(): number;
   setLevel(level: number): void;
   setBounds(bounds: KakaoBounds): void;
   panTo(point: KakaoLatLng): void;
