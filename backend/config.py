@@ -16,11 +16,14 @@ class Settings(BaseSettings):
 
     database_url: SecretStr = SecretStr("")
     seoul_openapi_key: SecretStr = SecretStr("")
-    seoul_daily_quota: int = Field(default=1000, ge=0)
-    seoul_active_place_limit: int = Field(default=20, ge=0)
+    # 0은 무제한이다. 실시간 도시데이터는 일반 오픈API라 호출 횟수 제한이 없다.
+    # 일 1,000회 제한은 실시간 지하철 오픈API 한정이다. 06-data-sources.md 참고.
+    seoul_daily_quota: int = Field(default=0, ge=0)
+    seoul_active_place_limit: int = Field(default=0, ge=0)
     seoul_rate_limit_per_sec: float = Field(default=1, gt=0, le=10)
-    seoul_light_interval_min: Annotated[tuple[int, int, int], NoDecode] = (30, 30, 30)
-    seoul_full_interval_min: Annotated[tuple[int, int, int], NoDecode] = (0, 0, 0)
+    # 티어 1·2·3의 분 단위 주기. full은 응답이 수백 KB라 light보다 드물게 받는다.
+    seoul_light_interval_min: Annotated[tuple[int, int, int], NoDecode] = (5, 10, 15)
+    seoul_full_interval_min: Annotated[tuple[int, int, int], NoDecode] = (10, 30, 60)
     snapshot_retention_days: int = Field(default=90, ge=1)
     collector_tick_seconds: int = Field(default=30, ge=5)
     store_raw: bool = False
