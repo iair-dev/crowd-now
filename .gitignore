@@ -11,3 +11,6 @@ frontend/node_modules/
 frontend/dist/
 .DS_Store
 openapi.json
+
+# tsc 증분 캐시. 빌드할 때마다 바뀌어 커밋 diff를 더럽힙니다.
+*.tsbuildinfo
