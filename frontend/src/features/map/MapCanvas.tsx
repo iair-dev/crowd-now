@@ -10,7 +10,6 @@ interface Props {
   selectedId: number | null;
   onSelect: (id: number) => void;
   center: { lat: number; lng: number };
-  zoom: number;
 }
 
 /**

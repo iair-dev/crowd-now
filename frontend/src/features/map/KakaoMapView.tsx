@@ -3,12 +3,14 @@ import type { PlaceSummary } from '@/api/types';
 import { crowdToken } from '@/lib/crowd';
 import type { KakaoMap, KakaoOverlay } from './useKakaoLoader';
 
+/** 장소 범위를 계산하기 전에 쓰는 초기 축척. 서울 전역이 들어오는 값이다. */
+const KAKAO_FALLBACK_LEVEL = 8;
+
 interface Props {
   places: PlaceSummary[];
   selectedId: number | null;
   onSelect: (id: number) => void;
   center: { lat: number; lng: number };
-  zoom: number;
 }
 
 function markerElement(place: PlaceSummary, selected: boolean): HTMLElement {
@@ -33,18 +35,33 @@ function markerElement(place: PlaceSummary, selected: boolean): HTMLElement {
 }
 
 /** Kakao 지도 구현. 지도 SDK 의존은 이 파일 안에만 둔다. */
-export function KakaoMapView({ places, selectedId, onSelect, center, zoom }: Props) {
+export function KakaoMapView({ places, selectedId, onSelect, center }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<KakaoMap | null>(null);
   const overlays = useRef<Map<number, KakaoOverlay>>(new Map());
+  const fitted = useRef(false);
 
   useEffect(() => {
     if (!container.current || !window.kakao?.maps || map.current) return;
     map.current = new window.kakao.maps.Map(container.current, {
       center: new window.kakao.maps.LatLng(center.lat, center.lng),
-      level: zoom,
+      // Kakao의 level은 숫자가 클수록 멀어진다. 다른 지도의 zoom과 반대라
+      // 지역 설정값을 그대로 쓰면 너무 멀리서 시작한다. 아래에서 장소 범위에 맞춘다.
+      level: KAKAO_FALLBACK_LEVEL,
     });
-  }, [center.lat, center.lng, zoom]);
+  }, [center.lat, center.lng]);
+
+  // 처음 장소가 들어오면 모두 보이도록 화면을 맞춘다. 이후 사용자의 조작을 덮지 않는다.
+  useEffect(() => {
+    const maps = window.kakao?.maps;
+    if (!maps || !map.current || fitted.current || places.length === 0) return;
+    const bounds = new maps.LatLngBounds();
+    for (const place of places) bounds.extend(new maps.LatLng(place.lat, place.lng));
+    if (!bounds.isEmpty()) {
+      map.current.setBounds(bounds);
+      fitted.current = true;
+    }
+  }, [places]);
 
   useEffect(() => {
     const maps = window.kakao?.maps;

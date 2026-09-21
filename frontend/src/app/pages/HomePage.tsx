@@ -80,7 +80,6 @@ export function HomePage() {
             selectedId={selectedId}
             onSelect={select}
             center={region ? { lat: region.center.lat, lng: region.center.lng } : SEOUL}
-            zoom={region?.default_zoom ?? 11}
           />
         </div>
 
