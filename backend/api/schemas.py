@@ -202,6 +202,14 @@ class TransitBlock(BaseModel):
     bus: list[BusStop] = []
 
 
+class LiveTransit(BaseModel):
+    """조회 시점에 다시 받은 도착 정보. `live`가 false면 수집해 둔 값이다."""
+
+    subway: list[SubwayStation] = []
+    live: bool = False
+    received_at: datetime | None = None
+
+
 class BikeStation(BaseModel):
     id: str | None = None
     name: str | None = None

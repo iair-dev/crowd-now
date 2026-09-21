@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PlaceSummary } from '@/api/types';
 import { crowdToken } from '@/lib/crowd';
+import { FACILITY_TOKENS, type Facility } from './facilities';
 import type { KakaoMap, KakaoOverlay } from './useKakaoLoader';
 
 /** 장소 범위를 계산하기 전에 쓰는 초기 축척. 서울 전역이 들어오는 값이다. */
@@ -11,6 +12,10 @@ interface Props {
   selectedId: number | null;
   onSelect: (id: number) => void;
   center: { lat: number; lng: number };
+  /** 선택한 장소의 주차장·따릉이·지하철. 없으면 그리지 않는다. */
+  facilities?: Facility[];
+  focusedKey?: string | null;
+  onFocusFacility?: (key: string | null) => void;
 }
 
 function markerElement(place: PlaceSummary, selected: boolean): HTMLElement {
@@ -34,11 +39,66 @@ function markerElement(place: PlaceSummary, selected: boolean): HTMLElement {
   return button;
 }
 
+function facilityElement(facility: Facility, focused: boolean): HTMLElement {
+  const token = FACILITY_TOKENS[facility.kind];
+  const wrapper = document.createElement('div');
+  wrapper.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:2px';
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.title = `${token.label} · ${facility.name} · ${facility.detail}`;
+  button.setAttribute('aria-label', `지도 표시: ${token.label} ${facility.name}`);
+  const size = focused ? 18 : 11;
+  button.style.cssText = [
+    `width:${size}px`,
+    `height:${size}px`,
+    'border-radius:3px',
+    `background:${token.color}`,
+    `border:2px solid ${focused ? 'var(--color-ink)' : 'var(--color-surface-raised)'}`,
+    'cursor:pointer',
+    'padding:0',
+    'box-shadow:0 1px 4px rgba(0,0,0,0.3)',
+  ].join(';');
+  wrapper.append(button);
+
+  if (focused) {
+    // 고른 것 하나에만 이름을 붙인다. 전부 붙이면 도심에서 서로 겹쳐 읽을 수 없다.
+    const label = document.createElement('span');
+    label.textContent = facility.name;
+    label.style.cssText = [
+      'max-width:180px',
+      'white-space:nowrap',
+      'overflow:hidden',
+      'text-overflow:ellipsis',
+      'font-size:11px',
+      'font-weight:600',
+      'padding:2px 6px',
+      'border-radius:6px',
+      'background:var(--color-surface-raised)',
+      'color:var(--color-ink)',
+      'border:1px solid var(--color-line)',
+      'box-shadow:0 1px 4px rgba(0,0,0,0.2)',
+      'pointer-events:none',
+    ].join(';');
+    wrapper.append(label);
+  }
+  return wrapper;
+}
+
 /** Kakao 지도 구현. 지도 SDK 의존은 이 파일 안에만 둔다. */
-export function KakaoMapView({ places, selectedId, onSelect, center }: Props) {
+export function KakaoMapView({
+  places,
+  selectedId,
+  onSelect,
+  center,
+  facilities = [],
+  focusedKey = null,
+  onFocusFacility,
+}: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<KakaoMap | null>(null);
   const overlays = useRef<Map<number, KakaoOverlay>>(new Map());
+  const facilityOverlays = useRef<Map<string, KakaoOverlay>>(new Map());
   const fitted = useRef(false);
   // 모바일에서는 목록 보기일 때 지도 칸이 display:none이다. Kakao는 생성 시점의 컨테이너
   // 크기를 기억하므로 숨겨진 채로 만들면 0x0으로 굳어 타일도 축척도 어긋난다.
@@ -112,16 +172,54 @@ export function KakaoMapView({ places, selectedId, onSelect, center }: Props) {
 
   useEffect(() => {
     const maps = window.kakao?.maps;
-    if (!maps || !map.current || selectedId == null) return;
+    if (!maps || !map.current || !visible) return;
+    const current = facilityOverlays.current;
+    const seen = new Set<string>();
+    for (const facility of facilities) {
+      seen.add(facility.key);
+      current.get(facility.key)?.setMap(null);
+      const element = facilityElement(facility, facility.key === focusedKey);
+      element.addEventListener('click', () => onFocusFacility?.(facility.key));
+      const overlay = new maps.CustomOverlay({
+        position: new maps.LatLng(facility.lat, facility.lng),
+        content: element,
+        // 고른 시설은 이름표가 붙으므로 아래쪽 기준으로 두어야 점 위에 뜬다.
+        yAnchor: facility.key === focusedKey ? 1 : 0.5,
+        zIndex: facility.key === focusedKey ? 20 : 5,
+      });
+      overlay.setMap(map.current);
+      current.set(facility.key, overlay);
+    }
+    for (const [key, overlay] of current) {
+      if (!seen.has(key)) {
+        overlay.setMap(null);
+        current.delete(key);
+      }
+    }
+  }, [facilities, focusedKey, onFocusFacility, visible]);
+
+  useEffect(() => {
+    const maps = window.kakao?.maps;
+    if (!maps || !map.current) return;
+    // 시설을 고르면 그쪽이 우선이다. 장소 중심으로 되돌리면 고른 것이 화면 밖으로 나간다.
+    const facility = facilities.find((item) => item.key === focusedKey);
+    if (facility) {
+      map.current.panTo(new maps.LatLng(facility.lat, facility.lng));
+      return;
+    }
+    if (selectedId == null) return;
     const place = places.find((item) => item.id === selectedId);
     if (place) map.current.panTo(new maps.LatLng(place.lat, place.lng));
-  }, [selectedId, places]);
+  }, [selectedId, places, focusedKey, facilities]);
 
   useEffect(() => {
     const overlaysRef = overlays.current;
+    const facilityRef = facilityOverlays.current;
     return () => {
       for (const overlay of overlaysRef.values()) overlay.setMap(null);
       overlaysRef.clear();
+      for (const overlay of facilityRef.values()) overlay.setMap(null);
+      facilityRef.clear();
     };
   }, []);
 

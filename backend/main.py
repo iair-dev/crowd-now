@@ -14,6 +14,7 @@ from backend.api.routers import admin, meta, places, regions
 from backend.config import ROOT, Settings
 from backend.db import from_settings
 from backend.logging import configure_logging
+from backend.providers.seoul.metro import MetroClient
 
 DIST = ROOT / "frontend" / "dist"
 API_PREFIX = "/api/v1"
@@ -33,6 +34,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await app.state.metro.close()
             if getattr(app.state, "database", None) is not None:
                 app.state.database.close()
                 app.state.database = None
@@ -48,6 +50,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # lifespan 밖에서도 설정을 읽을 수 있어야 한다. ASGI 테스트 전송은 lifespan을 돌리지 않는다.
     app.state.settings = config
     app.state.database = None
+    # 도착 정보만 조회 시점에 받아 온다. 키가 없으면 enabled가 False라 저장된 값을 쓴다.
+    app.state.metro = MetroClient(
+        config.metro_api_key,
+        ttl_seconds=config.seoul_metro_cache_seconds,
+        daily_budget=config.seoul_metro_daily_budget,
+        timezone=config.tz,
+    )
     if public_host:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=[public_host])
 

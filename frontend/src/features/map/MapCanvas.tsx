@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { PlaceSummary } from '@/api/types';
 import { useConfig } from '@/api/queries';
+import type { Facility } from './facilities';
 import { KakaoMapView } from './KakaoMapView';
 import { PlotMap } from './PlotMap';
 import { useKakaoLoader } from './useKakaoLoader';
@@ -10,6 +11,9 @@ interface Props {
   selectedId: number | null;
   onSelect: (id: number) => void;
   center: { lat: number; lng: number };
+  facilities?: Facility[];
+  focusedKey?: string | null;
+  onFocusFacility?: (key: string | null) => void;
 }
 
 /**

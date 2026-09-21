@@ -1,7 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { usePlaces, useRegions } from '@/api/queries';
+import { useLiveTransit, usePlace, usePlaces, useRegions } from '@/api/queries';
 import type { PlaceFilters } from '@/api/queries';
+import { facilitiesOf } from '@/features/map/facilities';
 import { MapCanvas } from '@/features/map/MapCanvas';
 import { FilterBar } from '@/features/places/FilterBar';
 import { PlaceList } from '@/features/places/PlaceList';
@@ -16,6 +17,7 @@ export function HomePage() {
   const { placeId } = useParams();
   const navigate = useNavigate();
   const [mobileView, setMobileView] = useState<'map' | 'list'>('list');
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
 
   const filters = parseFilters(params);
   const selectedId = placeId ? Number(placeId) : null;
@@ -39,6 +41,23 @@ export function HomePage() {
     () => navigate({ pathname: '/', search: params.toString() }),
     [navigate, params],
   );
+
+  // 상세와 같은 쿼리 키라 캐시를 함께 쓴다. 지도에 시설을 찍기 위해 여기서도 읽는다.
+  const detail = usePlace(selectedId);
+  const liveTransit = useLiveTransit(selectedId);
+  const facilities = useMemo(
+    () => facilitiesOf(detail.data, liveTransit.data),
+    [detail.data, liveTransit.data],
+  );
+
+  // 다른 장소로 옮기면 앞서 고른 시설은 의미가 없다.
+  useEffect(() => setFocusedKey(null), [selectedId]);
+
+  const focusFacility = useCallback((key: string | null) => {
+    setFocusedKey(key);
+    // 모바일은 목록과 지도가 한 화면에 없다. 고른 곳을 보여주려면 지도로 넘어가야 한다.
+    setMobileView('map');
+  }, []);
 
   const places = data?.items ?? [];
 
@@ -80,6 +99,9 @@ export function HomePage() {
             selectedId={selectedId}
             onSelect={select}
             center={region ? { lat: region.center.lat, lng: region.center.lng } : SEOUL}
+            facilities={facilities}
+            focusedKey={focusedKey}
+            onFocusFacility={setFocusedKey}
           />
         </div>
 
@@ -93,7 +115,12 @@ export function HomePage() {
               aria-label="장소 상세"
               className="fixed inset-x-0 bottom-0 z-50 max-h-[88vh] overflow-y-auto rounded-t-2xl border border-line bg-surface shadow-2xl md:static md:z-auto md:max-h-none md:rounded-xl md:bg-surface-raised md:shadow-none"
             >
-              <PlaceDetailPanel placeId={selectedId} onClose={closeDetail} />
+              <PlaceDetailPanel
+                placeId={selectedId}
+                onClose={closeDetail}
+                focusedKey={focusedKey}
+                onFocusFacility={focusFacility}
+              />
             </div>
           )}
           <div className={`space-y-4 ${selectedId != null ? 'md:hidden' : ''}`}>

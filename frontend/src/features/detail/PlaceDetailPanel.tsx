@@ -1,10 +1,13 @@
-import { Suspense, lazy } from 'react';
-import { useHistory, usePlace } from '@/api/queries';
+import { Suspense, lazy, useMemo } from 'react';
+import { useHistory, useLiveTransit, usePlace } from '@/api/queries';
 import { CrowdPill } from '@/components/CrowdPill';
 import { FreshnessBadge } from '@/components/FreshnessBadge';
 import { Skeleton } from '@/components/Skeleton';
 import { EmptyState } from '@/components/EmptyState';
+import { facilitiesOf } from '@/features/map/facilities';
 import { categoryLabel, crowdToken, formatPopulation } from '@/lib/crowd';
+import { clockTime } from '@/lib/time';
+import { FacilityList } from './FacilityList';
 import { Facts, Section } from './Section';
 
 const ForecastChart = lazy(() => import('./ForecastChart'));
@@ -13,13 +16,18 @@ const HistoryChart = lazy(() => import('./HistoryChart'));
 interface Props {
   placeId: number;
   onClose?: () => void;
+  focusedKey?: string | null;
+  /** 지도를 쓸 수 있을 때만 넘어온다. 없으면 시설 목록을 누를 수 없게 그린다. */
+  onFocusFacility?: (key: string) => void;
 }
 
 const TRAFFIC_LABELS = ['', '원활', '서행', '정체'];
 
-export function PlaceDetailPanel({ placeId, onClose }: Props) {
+export function PlaceDetailPanel({ placeId, onClose, focusedKey, onFocusFacility }: Props) {
   const { data, isLoading, error } = usePlace(placeId);
   const history = useHistory(placeId, 24);
+  const live = useLiveTransit(placeId);
+  const facilities = useMemo(() => facilitiesOf(data, live.data), [data, live.data]);
 
   if (isLoading) {
     return (
@@ -58,8 +66,15 @@ export function PlaceDetailPanel({ placeId, onClose }: Props) {
   ].filter(Boolean) as { label: string; value: string }[];
 
   const realtimeLots = (parking?.lots ?? []).filter((lot) => lot.realtime);
-  const subway = (transit?.subway ?? []).filter((station) => station.arrivals.length > 0);
+  // 도착 정보는 조회 시점에 다시 받은 값을 우선한다. 없으면 수집된 값으로 되돌아간다.
+  const liveSubway = live.data?.live ? live.data.subway : null;
+  const subway = (liveSubway ?? transit?.subway ?? []).filter(
+    (station) => station.arrivals.length > 0,
+  );
   const bus = (transit?.bus ?? []).filter((stop) => stop.arrivals.length > 0);
+  const parkingFacilities = facilities.filter((item) => item.kind === 'parking');
+  const bikeFacilities = facilities.filter((item) => item.kind === 'bike');
+  const subwayFacilities = facilities.filter((item) => item.kind === 'subway');
 
   return (
     <article className="space-y-4 p-4">
@@ -142,7 +157,17 @@ export function PlaceDetailPanel({ placeId, onClose }: Props) {
       )}
 
       {(traffic?.level != null || subway.length > 0 || bus.length > 0) && (
-        <Section title="가는 길">
+        <Section
+          title="가는 길"
+          aside={
+            liveSubway ? (
+              <span className="rounded-full bg-crowd-1/15 px-2 py-0.5 text-xs font-medium text-crowd-1-ink">
+                도착 실시간
+                {live.data?.received_at ? ` · ${clockTime(live.data.received_at)}` : ''}
+              </span>
+            ) : undefined
+          }
+        >
           {traffic?.level != null && (
             <p className="mb-3 text-sm">
               도로 {TRAFFIC_LABELS[traffic.level] ?? traffic.label ?? ''}
@@ -159,7 +184,7 @@ export function PlaceDetailPanel({ placeId, onClose }: Props) {
                     {station.station} {station.line}
                   </span>
                   <ul className="mt-1 space-y-0.5 text-xs text-ink-muted">
-                    {station.arrivals.slice(0, 2).map((arrival, position) => (
+                    {station.arrivals.slice(0, 3).map((arrival, position) => (
                       <li key={position}>
                         {arrival.route} · {arrival.message ?? arrival.status ?? ''}
                       </li>
@@ -169,13 +194,31 @@ export function PlaceDetailPanel({ placeId, onClose }: Props) {
               ))}
             </ul>
           )}
+          {subwayFacilities.length > 0 && (
+            <div className="mt-3 border-t border-line pt-3">
+              <FacilityList
+                items={subwayFacilities}
+                focusedKey={focusedKey}
+                onFocus={onFocusFacility}
+                limit={4}
+              />
+            </div>
+          )}
+          {!liveSubway && subway.length > 0 && (
+            <p className="mt-2 text-xs text-ink-muted">
+              도착 정보는 수집 시각 기준입니다. 실제와 다를 수 있습니다.
+            </p>
+          )}
           {bus.length > 0 && (
             <p className="mt-2 text-xs text-ink-muted">버스 정류소 {bus.length}곳 도착 정보 제공</p>
           )}
         </Section>
       )}
 
-      {(realtimeLots.length > 0 || (bike?.total_parked ?? 0) > 0) && (
+      {(parkingFacilities.length > 0 ||
+        bikeFacilities.length > 0 ||
+        realtimeLots.length > 0 ||
+        (bike?.total_parked ?? 0) > 0) && (
         <Section title="주차와 따릉이">
           <Facts
             items={[
@@ -197,6 +240,26 @@ export function PlaceDetailPanel({ placeId, onClose }: Props) {
             <p className="mt-2 text-xs text-ink-muted">
               이 장소의 주차장은 실시간 잔여 정보를 제공하지 않습니다.
             </p>
+          )}
+          {parkingFacilities.length > 0 && (
+            <div className="mt-3 border-t border-line pt-3">
+              <h4 className="mb-1 px-2 text-xs font-semibold text-ink-muted">주차장</h4>
+              <FacilityList
+                items={parkingFacilities}
+                focusedKey={focusedKey}
+                onFocus={onFocusFacility}
+              />
+            </div>
+          )}
+          {bikeFacilities.length > 0 && (
+            <div className="mt-3 border-t border-line pt-3">
+              <h4 className="mb-1 px-2 text-xs font-semibold text-ink-muted">따릉이 대여소</h4>
+              <FacilityList
+                items={bikeFacilities}
+                focusedKey={focusedKey}
+                onFocus={onFocusFacility}
+              />
+            </div>
           )}
         </Section>
       )}

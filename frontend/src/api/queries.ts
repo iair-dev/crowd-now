@@ -4,6 +4,7 @@ import { apiGet, queryString } from './client';
 import type {
   ConfigResponse,
   HistoryResponse,
+  LiveTransit,
   PlaceDetail,
   PlaceListResponse,
   RankingKind,
@@ -13,6 +14,7 @@ import type {
 } from './types';
 
 const REFRESH_MS = 60_000;
+const TRANSIT_REFRESH_MS = 30_000;
 
 export interface PlaceFilters {
   categories: string[];
@@ -64,6 +66,18 @@ export function usePlace(placeId: number | null) {
     enabled: placeId != null,
     refetchInterval: REFRESH_MS,
     staleTime: 30_000,
+  });
+}
+
+/** 열차 도착만 따로 자주 받는다. "3분 후"는 1분만 지나도 거짓이 된다. */
+export function useLiveTransit(placeId: number | null) {
+  return useQuery({
+    queryKey: ['transit', placeId],
+    queryFn: ({ signal }) => apiGet<LiveTransit>(`/places/${placeId}/transit`, signal),
+    enabled: placeId != null,
+    refetchInterval: TRANSIT_REFRESH_MS,
+    staleTime: 0,
+    gcTime: 0,
   });
 }
 

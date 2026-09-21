@@ -28,6 +28,10 @@ def database_of(request: Request) -> Database:
     return value
 
 
+def metro_of(request: Request):
+    return request.app.state.metro
+
+
 def now() -> datetime:
     return datetime.now(UTC)
 

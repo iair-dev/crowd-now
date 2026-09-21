@@ -16,6 +16,11 @@ class Settings(BaseSettings):
 
     database_url: SecretStr = SecretStr("")
     seoul_openapi_key: SecretStr = SecretStr("")
+    # 실시간 지하철 오픈API 전용 키. 비우면 도착 정보는 수집된 값으로만 보여 준다.
+    # 이 API만 인증키당 하루 1,000회 제한이 있어 저장하지 않고 조회 시점에만 부른다.
+    seoul_metroapi_key: SecretStr = SecretStr("")
+    seoul_metro_daily_budget: int = Field(default=900, ge=0)
+    seoul_metro_cache_seconds: float = Field(default=20, ge=0, le=300)
     # 0은 무제한이다. 실시간 도시데이터는 일반 오픈API라 호출 횟수 제한이 없다.
     # 일 1,000회 제한은 실시간 지하철 오픈API 한정이다. 06-data-sources.md 참고.
     seoul_daily_quota: int = Field(default=0, ge=0)
@@ -51,6 +56,10 @@ class Settings(BaseSettings):
     @property
     def seoul_api_key(self) -> str:
         return self.seoul_openapi_key.get_secret_value().strip() or "sample"
+
+    @property
+    def metro_api_key(self) -> str:
+        return self.seoul_metroapi_key.get_secret_value().strip()
 
     @property
     def sample_mode(self) -> bool:

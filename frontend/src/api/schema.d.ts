@@ -123,6 +123,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/places/{place_id}/transit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Transit
+         * @description 열차 도착만 조회 시점에 다시 받는다.
+         *
+         *     상세 응답에도 도착 정보가 있지만 그 값은 수집 시각의 것이다. "3분 후"는 곧
+         *     거짓이 되므로 화면이 이 경로를 따로 짧은 주기로 부른다. 캐시하면 안 되는
+         *     유일한 데이터라 no-store로 돌려준다.
+         */
+        get: operations["get_transit_api_v1_places__place_id__transit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/collect": {
         parameters: {
             query?: never;
@@ -457,6 +481,24 @@ export interface components {
             precip_chance?: number | null;
             /** Sky */
             sky?: string | null;
+        };
+        /**
+         * LiveTransit
+         * @description 조회 시점에 다시 받은 도착 정보. `live`가 false면 수집해 둔 값이다.
+         */
+        LiveTransit: {
+            /**
+             * Subway
+             * @default []
+             */
+            subway: components["schemas"]["SubwayStation"][];
+            /**
+             * Live
+             * @default false
+             */
+            live: boolean;
+            /** Received At */
+            received_at?: string | null;
         };
         /** MapConfig */
         MapConfig: {
@@ -954,6 +996,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_transit_api_v1_places__place_id__transit_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveTransit"];
                 };
             };
             /** @description Validation Error */

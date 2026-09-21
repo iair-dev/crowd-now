@@ -1,4 +1,5 @@
-"""신선도 판정. 티어별 light 주기의 2배를 넘으면 stale, 120분을 넘으면 unavailable."""
+"""신선도 판정. 수집이 티어별 light 주기의 2배를 넘겨 끊기면 stale,
+관측 시각이 120분을 넘으면 unavailable. 판정 규칙은 domain.crowd에 있다."""
 
 from datetime import datetime, timedelta
 
@@ -15,7 +16,7 @@ def build(
     now: datetime,
     interval: timedelta = DEFAULT_INTERVAL,
 ) -> Freshness:
-    status = freshness_status(observed_at, now, interval or DEFAULT_INTERVAL)
+    status = freshness_status(observed_at, collected_at, now, interval or DEFAULT_INTERVAL)
     age = int((now - observed_at).total_seconds()) if observed_at else None
     return Freshness(
         observed_at=observed_at.astimezone(KST) if observed_at else None,
