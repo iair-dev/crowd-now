@@ -35,7 +35,7 @@ spec:
         runAsGroup: 10001
       containers:
         - name: api
-          image: icn.ocir.io/cnllupo1f1x2/crowd-now:f06212cae2d6afcb4852ed09c0a48cbbb9ec1358
+          image: icn.ocir.io/cnllupo1f1x2/crowd-now:b73e817d4de234f0e710a3db9cc629ec359d108b
           ports: [{containerPort: 8000}]
           securityContext:
             allowPrivilegeEscalation: false
