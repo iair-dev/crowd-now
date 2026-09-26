@@ -5,9 +5,9 @@
 첫 지역은 서울(서울시 실시간 도시데이터)이고, 지역·데이터 소스를 플러그인 방식으로 늘려
 **여러 지역의 혼잡도 정보를 다루는 플랫폼**으로 확장합니다.
 
-> **현재 상태: 배포 완료.** https://crowd.iair.dev 에서 동작합니다.
+> **현재 상태: 배포 완료.** https://crowd.iair.app 에서 동작합니다.
 > 121장소 전체를 티어별 5·10·15분 주기로 갱신합니다.
-> 서비스명 `crowd-now`는 가칭이며 저장소명·이미지명·도메인(`crowd.iair.dev`)에만 쓰이므로
+> 서비스명 `crowd-now`는 가칭이며 저장소명·이미지명·도메인(`crowd.iair.app`)에만 쓰이므로
 > 바꾸기 쉽습니다.
 
 ## 실행
@@ -91,13 +91,17 @@ GitHub Actions가 arm64 이미지를 빌드해 OCIR에 올리고, ArgoCD가 `k8s
 
 | 항목 | 값 |
 | --- | --- |
-| URL | https://crowd.iair.dev |
+| URL | https://crowd.iair.app (예전 주소 crowd.iair.dev는 301로 넘어옵니다) |
 | 네임스페이스 | `crowd` |
 | 이미지 | `icn.ocir.io/cnllupo1f1x2/crowd-now` |
 | DB | `postgres.database.svc.cluster.local:5432` (클러스터 내부 전용) |
 | 파드 | `crowd-now-api`(RollingUpdate), `crowd-now-collector`(Recreate) |
 
 수집기는 **반드시 1개만** 떠야 합니다. 겹쳐 돌면 같은 장소를 두 번 호출해 일일 예산을 두 배로 씁니다.
+
+Kakao 지도는 Kakao Developers 앱의 **Web 플랫폼에 등록된 사이트 도메인**에서만 뜹니다
+(`https://crowd.iair.app`, `http://localhost:5173`). 등록되지 않은 도메인에서는 SDK 로드가 막혀
+좌표 분포 화면으로 폴백합니다. 도메인을 바꾸면 여기부터 등록하세요.
 
 ### 최초 1회 준비
 
@@ -200,7 +204,7 @@ docker compose logs -f collector
 | 수집기 | 같은 코드베이스의 별도 프로세스 (`python -m backend.collector`) | API와 분리해 독립 배포·재시작 |
 | DB | PostgreSQL 18 (공용 인스턴스, 전용 스키마 `crowd_now`) | 로컬 `iair-postgres`, 운영 `postgres.database.svc` |
 | 프론트엔드 | React 19, TypeScript, Vite 7, TanStack Query, react-router, Tailwind CSS 4, Recharts | 지도: Kakao Maps JS SDK (교체 가능하게 캡슐화) |
-| 배포 | 단일 Docker 이미지(arm64) → OCIR → ArgoCD → k3s, `crowd.iair.dev` | [infra/oracle](../../infra/oracle/README.md) 패턴 그대로. 아직 미구성 |
+| 배포 | 단일 Docker 이미지(arm64) → OCIR → ArgoCD → k3s, `crowd.iair.app` | [infra/oracle](../../infra/oracle/README.md) 패턴 그대로. 아직 미구성 |
 | 테스트 | pytest(+respx 픽스처), Vitest, Playwright | |
 
 ## 주요 결정 사항

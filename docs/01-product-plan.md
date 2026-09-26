@@ -147,7 +147,7 @@
 | 1. 데이터 파이프라인 | 스키마, 서울 Provider, 수집기, 시드 | DB에 스냅샷이 쌓임 |
 | 2. API | 목록·상세·랭킹·헬스 | OpenAPI 문서 |
 | 3. 웹 MVP | 지도·목록·상세·랭킹, 모바일 | 로컬에서 동작 |
-| 4. 배포 | 이미지·k8s·ArgoCD, `crowd.iair.dev`, 갤러리 등록 | 공개 URL |
+| 4. 배포 | 이미지·k8s·ArgoCD, `crowd.iair.app`, 갤러리 등록 | 공개 URL |
 | 5. v1 | 평소 대비, 비교, SSE, 다크모드, e2e | |
 | 6. v2 | 두 번째 지역 Provider | |
 

@@ -101,7 +101,7 @@ crowd-now/
 │   └── tests/                         # Playwright e2e (v1)
 │
 ├── k8s/
-│   ├── deployment-api.yaml            # Deployment + Service + Ingress (crowd.iair.dev)
+│   ├── deployment-api.yaml            # Deployment + Service + Ingress (crowd.iair.app)
 │   ├── deployment-collector.yaml      # Deployment (Recreate)
 │   ├── migration-job.yaml             # ConfigMap(migrations) + PreSync Job
 │   └── sealed-secret.yaml             # SEOUL_OPENAPI_KEY, ADMIN_SECRET, KAKAO_MAP_APP_KEY
@@ -165,7 +165,7 @@ STORE_RAW=false                   # 개발에서만 true
 
 # API
 ADMIN_SECRET=                     # /api/v1/admin/* Bearer. 비우면 admin 경로 비활성
-PUBLIC_HOST=                      # 운영: crowd.iair.dev. 비우면 로컬 모드(/docs 활성)
+PUBLIC_HOST=                      # 운영: crowd.iair.app. 비우면 로컬 모드(/docs 활성)
 KAKAO_MAP_APP_KEY=                # /api/v1/config 로 프론트에 전달
 LOG_LEVEL=INFO
 TZ=Asia/Seoul

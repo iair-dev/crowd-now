@@ -79,6 +79,6 @@ http://openapi.seoul.go.kr:8088/{KEY}/json/citydata_ppltn/1/5/{AREA_CD}    # 실
 
 | 용도 | 소스 | 비고 |
 | --- | --- | --- |
-| 지도 | Kakao Maps JavaScript SDK | 무료, 앱 키 + 도메인 등록(localhost, crowd.iair.dev). 일 30만 호출 한도는 SPA 지도 로드 기준으로 충분 |
+| 지도 | Kakao Maps JavaScript SDK | 무료, 앱 키 + 도메인 등록(localhost, crowd.iair.app). 일 30만 호출 한도는 SPA 지도 로드 기준으로 충분 |
 | 지도 대안 | MapLibre GL JS + OpenFreeMap 타일 | 키 불필요. 한글 라벨 밀도 낮음. `MapCanvas` 교체로 전환 가능 |
 | 시드 지오코딩 | 불필요 | 서울시 장소 목록 API가 중심 좌표를 제공한다 |

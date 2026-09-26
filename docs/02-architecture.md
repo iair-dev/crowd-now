@@ -25,7 +25,7 @@ flowchart LR
   API -->|"index.html, assets"| BROWSER
   BROWSER -->|"타일 · SDK"| KAKAO["Kakao Maps"]
 
-  CF["Cloudflare Tunnel → Traefik Ingress<br/>crowd.iair.dev"] --> API
+  CF["Cloudflare Tunnel → Traefik Ingress<br/>crowd.iair.app"] --> API
 ```
 
 - **api**와 **collector**는 같은 Docker 이미지, 다른 명령으로 뜬다. 코드·설정·마이그레이션을 한 곳에서 관리한다.
@@ -259,7 +259,7 @@ SSE를 통과시키지만 유휴 타임아웃(약 100초)이 있어 heartbeat가
 | 이미지 | `icn.ocir.io/cnllupo1f1x2/crowd-now:<sha>` (arm64, GitHub Actions `ubuntu-24.04-arm`) |
 | `Deployment/crowd-now-api` | replicas 1, RollingUpdate(maxUnavailable 0). 명령 `uvicorn backend.main:app --host 0.0.0.0 --port 8000 --workers 1`. requests 50m/128Mi, limits 500m/512Mi. readiness/liveness `/api/v1/health` |
 | `Deployment/crowd-now-collector` | replicas 1, **Recreate**. 명령 `python -m backend.collector`. requests 50m/128Mi, limits 300m/256Mi. liveness는 `python -m backend.cli healthcheck` exec 프로브(최근 성공 수집 시각 검사) |
-| `Service` / `Ingress` | 80 → 8000, host `crowd.iair.dev`, ingressClass traefik. 인증서는 와일드카드가 자동 적용 |
+| `Service` / `Ingress` | 80 → 8000, host `crowd.iair.app`, ingressClass traefik. 인증서는 와일드카드가 자동 적용 |
 | `Job/crowd-now-migrate` (PreSync) | ConfigMap의 `backend/migrations/*.sql`을 psql로 적용. 적용 여부는 `crowd_now.schema_migrations` 테이블로 판단(마이그레이션이 늘어나므로 버전 테이블 사용) |
 | Secrets | `postgres-credentials`(database 네임스페이스에서 복사), `ocir-cred`, `crowd-now`(SealedSecret: `SEOUL_OPENAPI_KEY`, `ADMIN_SECRET`, `KAKAO_MAP_APP_KEY`) |
 | 로컬 | `compose.yaml`: api + collector, `iair-network`의 `iair-postgres` 사용. 또는 `npm run dev:api` / `dev:collector` / `dev:web` |

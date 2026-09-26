@@ -50,7 +50,7 @@ spec:
               value: postgresql://iair:$(PGPASSWORD)@postgres.database.svc.cluster.local:5432/iair
             # 이 호스트로 들어온 요청만 받습니다. 값이 있으면 /docs도 닫힙니다.
             - name: PUBLIC_HOST
-              value: crowd.iair.dev
+              value: crowd.iair.app
             # 신선도 판정에 수집 주기를 쓰므로 수집기와 같은 값이어야 합니다.
             # 어긋나면 멀쩡한 장소가 '지연'으로 뜨고 랭킹에서 빠집니다.
             - {name: SEOUL_LIGHT_INTERVAL_MIN, value: "5,10,15"}
@@ -63,14 +63,14 @@ spec:
             httpGet:
               path: /api/v1/health
               port: 8000
-              httpHeaders: [{name: Host, value: crowd.iair.dev}]
+              httpHeaders: [{name: Host, value: crowd.iair.app}]
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /api/v1/health
               port: 8000
-              httpHeaders: [{name: Host, value: crowd.iair.dev}]
+              httpHeaders: [{name: Host, value: crowd.iair.app}]
             initialDelaySeconds: 20
             periodSeconds: 30
             failureThreshold: 3
@@ -91,8 +91,9 @@ spec:
   selector: {app: crowd-now-api}
   ports: [{port: 80, targetPort: 8000}]
 ---
-# Cloudflare Tunnel이 *.iair.dev를 Traefik으로 넘기므로
-# Ingress만 만들면 https://crowd.iair.dev 로 열립니다. 인증서 작업은 필요 없습니다.
+# Cloudflare Tunnel이 *.iair.app을 Traefik으로 넘기므로
+# Ingress만 만들면 https://crowd.iair.app 으로 열립니다. 인증서 작업은 필요 없습니다.
+# 예전 주소 crowd.iair.dev는 /workspace/infra/oracle/k3s/traefik/legacy-app-redirect.yaml이 이쪽으로 301 리다이렉트합니다.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -101,7 +102,7 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
-    - host: crowd.iair.dev
+    - host: crowd.iair.app
       http:
         paths:
           - path: /
