@@ -14,6 +14,8 @@ interface Props {
   facilities?: Facility[];
   focusedKey?: string | null;
   onFocusFacility?: (key: string | null) => void;
+  /** 시트가 지도 아래쪽을 덮는 높이(px). 화면 맞춤과 이동에서 이만큼을 피한다. */
+  bottomInset?: number;
 }
 
 /**

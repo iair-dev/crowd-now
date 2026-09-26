@@ -185,6 +185,36 @@ describe('홈 화면', () => {
     expect(await screen.findByRole('dialog', { name: '장소 상세' })).toBeInTheDocument();
   });
 
+  it('지도에서 고르면 상세가 지도를 가리지 않는 높이로 열린다', async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText('광화문·덕수궁');
+
+    // 지도 마커에서 고른 경우다. 목록에서 고르는 것과 시트 높이가 달라야 한다.
+    await user.click(screen.getByRole('button', { name: /지도 표시: 광화문·덕수궁/ }));
+
+    const panel = await screen.findByRole('dialog', { name: '장소 상세' });
+    // 요약 줄은 시트를 내려도 남는다. 이름과 혼잡도가 여기에 있어야 한다.
+    await waitFor(() => expect(within(panel).getByText('광화문·덕수궁')).toBeInTheDocument());
+    expect(within(panel).getByRole('button', { name: '상세 닫기' })).toBeInTheDocument();
+    expect(Number.parseInt(panel.style.getPropertyValue('--sheet-h'), 10)).toBeLessThan(
+      window.innerHeight / 2,
+    );
+  });
+
+  it('상세를 닫으면 목록으로 돌아간다', async () => {
+    const user = userEvent.setup();
+    renderApp('/places/1');
+    const panel = await screen.findByRole('dialog', { name: '장소 상세' });
+
+    await user.click(within(panel).getByRole('button', { name: '상세 닫기' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: '장소 상세' })).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByRole('list', { name: '장소 목록' })).toBeInTheDocument();
+  });
+
   it('혼잡도 필터가 목록을 줄인다', async () => {
     const user = userEvent.setup();
     renderApp();

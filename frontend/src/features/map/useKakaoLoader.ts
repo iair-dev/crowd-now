@@ -11,6 +11,10 @@ declare global {
         LatLng: new (lat: number, lng: number) => KakaoLatLng;
         CustomOverlay: new (options: Record<string, unknown>) => KakaoOverlay;
         LatLngBounds: new () => KakaoBounds;
+        event: {
+          addListener: (target: unknown, type: string, handler: (event: KakaoMouseEvent) => void) => void;
+          removeListener: (target: unknown, type: string, handler: (event: KakaoMouseEvent) => void) => void;
+        };
       };
     };
   }
@@ -23,6 +27,11 @@ export interface KakaoLatLng {
 export interface KakaoBounds {
   extend(point: KakaoLatLng): void;
   isEmpty(): boolean;
+  getSouthWest(): KakaoLatLng;
+  getNorthEast(): KakaoLatLng;
+}
+export interface KakaoMouseEvent {
+  latLng?: KakaoLatLng;
 }
 export interface KakaoOverlay {
   setMap(map: KakaoMap | null): void;
@@ -30,11 +39,19 @@ export interface KakaoOverlay {
 }
 export interface KakaoMap {
   setCenter(point: KakaoLatLng): void;
+  getBounds(): KakaoBounds;
   /** 컨테이너 크기가 바뀐 뒤 지도에 새 크기를 다시 재게 한다. */
   relayout(): void;
   getLevel(): number;
   setLevel(level: number): void;
-  setBounds(bounds: KakaoBounds): void;
+  /** 여백(px)을 주면 그만큼을 뺀 영역에 맞춘다. 시트가 덮는 아래쪽을 피할 때 쓴다. */
+  setBounds(
+    bounds: KakaoBounds,
+    paddingTop?: number,
+    paddingRight?: number,
+    paddingBottom?: number,
+    paddingLeft?: number,
+  ): void;
   panTo(point: KakaoLatLng): void;
 }
 

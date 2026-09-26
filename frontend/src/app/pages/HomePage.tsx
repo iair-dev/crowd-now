@@ -7,7 +7,10 @@ import { MapCanvas } from '@/features/map/MapCanvas';
 import { FilterBar } from '@/features/places/FilterBar';
 import { PlaceList } from '@/features/places/PlaceList';
 import { PlaceDetailPanel } from '@/features/detail/PlaceDetailPanel';
+import { PlaceSheetHeader } from '@/features/detail/PlaceSheetHeader';
+import { BottomSheet, sheetHeight, useViewportHeight, type Snap } from '@/components/BottomSheet';
 import { EmptyState } from '@/components/EmptyState';
+import { DESKTOP_QUERY, useMediaQuery } from '@/lib/media';
 import { DEFAULT_FILTERS, parseFilters, writeFilters } from '@/lib/url-state';
 
 const SEOUL = { lat: 37.5665, lng: 126.978 };
@@ -16,7 +19,8 @@ export function HomePage() {
   const [params, setParams] = useSearchParams();
   const { placeId } = useParams();
   const navigate = useNavigate();
-  const [mobileView, setMobileView] = useState<'map' | 'list'>('list');
+  // 모바일에서 시트가 지도를 얼마나 덮을지. 데스크톱에서는 쓰이지 않는다.
+  const [snap, setSnap] = useState<Snap>('half');
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
 
   const filters = parseFilters(params);
@@ -32,15 +36,33 @@ export function HomePage() {
     [params, setParams],
   );
 
-  const select = useCallback(
+  const open = useCallback(
     (id: number) => navigate({ pathname: `/places/${id}`, search: params.toString() }),
     [navigate, params],
   );
 
-  const closeDetail = useCallback(
-    () => navigate({ pathname: '/', search: params.toString() }),
-    [navigate, params],
+  // 지도에서 고르면 요약만 띄워 지도를 가리지 않는다. 목록에서 고르면 이미
+  // 시트를 펼친 상태이므로 그 높이를 유지한다. 갑자기 접히면 흐름이 끊긴다.
+  const selectFromMap = useCallback(
+    (id: number) => {
+      open(id);
+      setSnap('peek');
+    },
+    [open],
   );
+
+  const selectFromList = useCallback(
+    (id: number) => {
+      open(id);
+      setSnap((current) => (current === 'peek' ? 'half' : current));
+    },
+    [open],
+  );
+
+  const closeDetail = useCallback(() => {
+    navigate({ pathname: '/', search: params.toString() });
+    setSnap('half');
+  }, [navigate, params]);
 
   // 상세와 같은 쿼리 키라 캐시를 함께 쓴다. 지도에 시설을 찍기 위해 여기서도 읽는다.
   const detail = usePlace(selectedId);
@@ -55,11 +77,18 @@ export function HomePage() {
 
   const focusFacility = useCallback((key: string | null) => {
     setFocusedKey(key);
-    // 모바일은 목록과 지도가 한 화면에 없다. 고른 곳을 보여주려면 지도로 넘어가야 한다.
-    setMobileView('map');
+    // 고른 곳이 지도에 보여야 하므로 시트를 내린다. 상세는 그대로 남는다.
+    setSnap('peek');
   }, []);
 
   const places = data?.items ?? [];
+  const total = data?.total ?? 0;
+
+  // 모바일에서는 시트가 지도 아래쪽을 덮는다. 그만큼을 빼고 화면을 맞춰야
+  // 마커가 시트 뒤로 숨지 않는다.
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  const viewport = useViewportHeight();
+  const bottomInset = desktop ? 0 : sheetHeight(snap, viewport);
 
   if (error) {
     return (
@@ -71,80 +100,65 @@ export function HomePage() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex gap-2 md:hidden" role="group" aria-label="보기 전환">
-        {(['list', 'map'] as const).map((view) => (
-          <button
-            key={view}
-            type="button"
-            aria-pressed={mobileView === view}
-            onClick={() => setMobileView(view)}
-            className={`flex-1 rounded-lg border px-3 py-2 text-sm ${
-              mobileView === view
-                ? 'border-accent bg-accent/10 text-accent'
-                : 'border-line text-ink-muted'
-            }`}
-          >
-            {view === 'list' ? '목록' : '지도'}
-          </button>
-        ))}
+    <div className="md:grid md:grid-cols-[1fr_380px] md:gap-4">
+      {/* 모바일에서 지도는 헤더 아래를 통째로 채우는 배경이다. 시트가 그 위를 덮는
+          정도만 달라진다. 데스크톱에서는 평소처럼 왼쪽 칸에 들어간다. */}
+      <div className="fixed inset-x-0 bottom-0 top-14 md:sticky md:top-20 md:h-[calc(100vh-13rem)] md:overflow-hidden md:rounded-xl md:border md:border-line">
+        <MapCanvas
+          places={places}
+          selectedId={selectedId}
+          onSelect={selectFromMap}
+          center={region ? { lat: region.center.lat, lng: region.center.lng } : SEOUL}
+          facilities={facilities}
+          focusedKey={focusedKey}
+          onFocusFacility={focusFacility}
+          bottomInset={bottomInset}
+        />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-[1fr_380px]">
-        <div
-          className={`${mobileView === 'map' ? 'block' : 'hidden'} h-[60vh] overflow-hidden rounded-xl border border-line md:sticky md:top-20 md:block md:h-[calc(100vh-13rem)]`}
+      <div className="md:sticky md:top-20 md:max-h-[calc(100vh-13rem)] md:overflow-y-auto">
+        <BottomSheet
+          snap={snap}
+          onSnapChange={setSnap}
+          role={selectedId != null ? 'dialog' : undefined}
+          label={selectedId != null ? '장소 상세' : undefined}
+          header={
+            selectedId != null ? (
+              <PlaceSheetHeader detail={detail.data} onClose={closeDetail} />
+            ) : (
+              <div className="flex items-baseline justify-between gap-2 md:hidden">
+                <h2 className="text-sm font-semibold">
+                  {region?.name ?? '서울'} {total}곳
+                </h2>
+                <span className="text-xs text-ink-muted">끌어올려 목록 보기</span>
+              </div>
+            )
+          }
         >
-          <MapCanvas
-            places={places}
-            selectedId={selectedId}
-            onSelect={select}
-            center={region ? { lat: region.center.lat, lng: region.center.lng } : SEOUL}
-            facilities={facilities}
-            focusedKey={focusedKey}
-            onFocusFacility={setFocusedKey}
-          />
-        </div>
-
-        <div
-          className={`${mobileView === 'list' ? 'block' : 'hidden'} md:sticky md:top-20 md:block md:max-h-[calc(100vh-13rem)] md:overflow-y-auto`}
-        >
-          {/* 상세는 한 번만 그린다. 모바일에서는 바텀시트, 데스크톱에서는 목록 자리의 카드가 된다. */}
-          {selectedId != null && (
-            <div
-              role="dialog"
-              aria-label="장소 상세"
-              className="fixed inset-x-0 bottom-0 z-50 max-h-[88vh] overflow-y-auto rounded-t-2xl border border-line bg-surface shadow-2xl md:static md:z-auto md:max-h-none md:rounded-xl md:bg-surface-raised md:shadow-none"
-            >
-              <PlaceDetailPanel
-                placeId={selectedId}
-                onClose={closeDetail}
-                focusedKey={focusedKey}
-                onFocusFacility={focusFacility}
+          {selectedId != null ? (
+            <PlaceDetailPanel
+              placeId={selectedId}
+              focusedKey={focusedKey}
+              onFocusFacility={focusFacility}
+            />
+          ) : (
+            <div className="space-y-4 p-4 md:p-0">
+              <FilterBar filters={filters} onChange={updateFilters} total={total} />
+              <PlaceList
+                places={places}
+                selectedId={selectedId}
+                onSelect={selectFromList}
+                loading={isLoading && places.length === 0}
+                onReset={() => updateFilters(DEFAULT_FILTERS)}
               />
+              {/* 모바일에서는 푸터가 시트에 가려 닿지 않는다. 출처는 여기서 밝힌다. */}
+              <p className="pb-2 text-center text-xs text-ink-muted md:hidden">
+                출처: {region?.attribution ?? '서울 열린데이터광장 · 서울시 실시간 도시데이터'}
+              </p>
             </div>
           )}
-          <div className={`space-y-4 ${selectedId != null ? 'md:hidden' : ''}`}>
-            <FilterBar filters={filters} onChange={updateFilters} total={data?.total ?? 0} />
-            <PlaceList
-              places={places}
-              selectedId={selectedId}
-              onSelect={select}
-              loading={isLoading && places.length === 0}
-              onReset={() => updateFilters(DEFAULT_FILTERS)}
-            />
-          </div>
-        </div>
+        </BottomSheet>
       </div>
-
-      {/* 모바일 바텀시트 뒤를 덮는 배경. 눌러서 닫는다. */}
-      {selectedId != null && (
-        <div
-          className="fixed inset-0 z-40 bg-black/40 md:hidden"
-          onClick={closeDetail}
-          aria-hidden="true"
-        />
-      )}
-
     </div>
   );
 }

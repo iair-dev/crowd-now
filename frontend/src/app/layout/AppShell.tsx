@@ -47,7 +47,9 @@ export function AppShell() {
         <Outlet />
       </main>
 
-      <footer className="border-t border-line px-4 py-4 text-center text-xs text-ink-muted">
+      {/* 모바일에서는 지도가 화면을 채우고 시트가 그 위를 덮는다. 아래 푸터는 닿을 수 없으므로
+          출처 표기를 시트 안에서 따로 보여 준다(HomePage의 Attribution). */}
+      <footer className="hidden border-t border-line px-4 py-4 text-center text-xs text-ink-muted md:block">
         출처: 서울 열린데이터광장 · 서울시 실시간 도시데이터
       </footer>
     </div>

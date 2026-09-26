@@ -5,7 +5,7 @@ import { FreshnessBadge } from '@/components/FreshnessBadge';
 import { Skeleton } from '@/components/Skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import { facilitiesOf } from '@/features/map/facilities';
-import { categoryLabel, crowdToken, formatPopulation } from '@/lib/crowd';
+import { crowdToken, formatPopulation } from '@/lib/crowd';
 import { clockTime } from '@/lib/time';
 import { FacilityList } from './FacilityList';
 import { Facts, Section } from './Section';
@@ -15,7 +15,6 @@ const HistoryChart = lazy(() => import('./HistoryChart'));
 
 interface Props {
   placeId: number;
-  onClose?: () => void;
   focusedKey?: string | null;
   /** 지도를 쓸 수 있을 때만 넘어온다. 없으면 시설 목록을 누를 수 없게 그린다. */
   onFocusFacility?: (key: string) => void;
@@ -23,7 +22,7 @@ interface Props {
 
 const TRAFFIC_LABELS = ['', '원활', '서행', '정체'];
 
-export function PlaceDetailPanel({ placeId, onClose, focusedKey, onFocusFacility }: Props) {
+export function PlaceDetailPanel({ placeId, focusedKey, onFocusFacility }: Props) {
   const { data, isLoading, error } = usePlace(placeId);
   const history = useHistory(placeId, 24);
   const live = useLiveTransit(placeId);
@@ -49,7 +48,7 @@ export function PlaceDetailPanel({ placeId, onClose, focusedKey, onFocusFacility
     );
   }
 
-  const { place, crowd, freshness, weather, air, traffic, parking, transit, bike, events } = data;
+  const { crowd, freshness, weather, air, traffic, parking, transit, bike, events } = data;
   const population = formatPopulation(crowd.ppltn_min, crowd.ppltn_max);
   const token = crowdToken(crowd.level);
   const waiting = freshness.status === 'unavailable';
@@ -78,23 +77,6 @@ export function PlaceDetailPanel({ placeId, onClose, focusedKey, onFocusFacility
 
   return (
     <article className="space-y-4 p-4">
-      <header className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="truncate text-lg font-bold">{place.name}</h2>
-          <p className="mt-0.5 text-xs text-ink-muted">{categoryLabel(place.category)}</p>
-        </div>
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="상세 닫기"
-            className="rounded-lg border border-line px-2 py-1 text-sm text-ink-muted hover:border-accent"
-          >
-            닫기
-          </button>
-        )}
-      </header>
-
       <Section title="지금 혼잡도" aside={<FreshnessBadge freshness={freshness} />}>
         {waiting ? (
           <p className="text-sm text-ink-muted">아직 수집되지 않은 장소입니다.</p>
