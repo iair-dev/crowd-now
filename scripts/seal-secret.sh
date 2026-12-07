@@ -26,7 +26,7 @@ kubectl cluster-info >/dev/null 2>&1 || {
   echo "  export KUBECONFIG=~/.kube/config-production"; exit 1; }
 kubectl -n kube-system get deploy sealed-secrets-controller >/dev/null 2>&1 || {
   echo "클러스터에 sealed-secrets 컨트롤러가 없습니다."
-  echo "  /workspace/infra/oracle/k3s/sealed-secrets/README.md 참고"; exit 1; }
+  echo "  infra 저장소 cluster/addons/sealed-secrets/README.md 참고"; exit 1; }
 
 # 터미널 이스케이프 시퀀스와 제어문자를 걷어내고 앞뒤 공백을 자릅니다.
 # 가려진 입력은 화면에 안 보여서 이런 쓰레기가 섞여도 알아챌 수 없습니다.

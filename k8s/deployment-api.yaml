@@ -1,8 +1,7 @@
 # k3s(production) 배포 매니페스트. Actions가 image 줄의 태그를 커밋 SHA로 치환합니다.
 #
 # 사전에 네임스페이스에 secret 두 개가 있어야 합니다. README의 "k3s 배포" 참고.
-#   postgres-credentials  database 네임스페이스에서 복사
-#   ocir-cred             /workspace/infra/oracle/registry/ocir-pull-secret.sh crowd
+#   postgres-credentials, ocir-cred  infra 저장소 cluster/namespaces/crowd/ (SealedSecret, ArgoCD namespaces 앱)
 # 앱 시크릿(crowd-now)은 sealed-secret.yaml이 만듭니다.
 #
 # 네임스페이스는 ArgoCD의 CreateNamespace=true가 만듭니다. 여기에 두지 않는 이유는
@@ -93,7 +92,7 @@ spec:
 ---
 # Cloudflare Tunnel이 *.iair.app을 Traefik으로 넘기므로
 # Ingress만 만들면 https://crowd.iair.app 으로 열립니다. 인증서 작업은 필요 없습니다.
-# 예전 주소 crowd.iair.dev는 /workspace/infra/oracle/k3s/traefik/legacy-app-redirect.yaml이 이쪽으로 301 리다이렉트합니다.
+# 예전 주소 crowd.iair.dev는 infra 저장소 cluster/addons/traefik/legacy-app-redirect.yaml이 이쪽으로 301 리다이렉트합니다.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

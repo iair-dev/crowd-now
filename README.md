@@ -87,7 +87,7 @@ HTTP 예외의 URL에 포함된 서울시 인증키는 저장·로그 전에 `**
 ## k3s 배포 (production)
 
 GitHub Actions가 arm64 이미지를 빌드해 OCIR에 올리고, ArgoCD가 `k8s/`를 동기화합니다.
-인프라 구성은 [/workspace/infra/oracle](../../infra/oracle/README.md)를 보세요.
+인프라 구성은 [iair-dev/infra](https://github.com/iair-dev/infra)를 보세요. ArgoCD Application도 그 저장소의 `cluster/apps/services/crowd-now.yaml`에 있습니다.
 
 | 항목 | 값 |
 | --- | --- |
@@ -108,22 +108,17 @@ Kakao 지도는 Kakao Developers 앱의 **Web 플랫폼에 등록된 사이트 �
 ```bash
 export KUBECONFIG=~/.kube/config-production
 
-# 1. 이미지 풀 시크릿과 DB 자격증명
-/workspace/infra/oracle/registry/ocir-pull-secret.sh crowd
-kubectl -n database get secret postgres-credentials -o yaml   | sed 's/namespace: database/namespace: crowd/' | kubectl apply -f -
+# 1. 네임스페이스·이미지 풀 시크릿·DB 자격증명 — infra 저장소에 SealedSecret으로 커밋
+#    cluster/namespaces/crowd/ (infra 저장소 docs/registry.md "새 앱 배포하기")
 
 # 2. 앱 시크릿 봉인 (서울 인증키, Kakao 키, 관리 토큰)
 ./scripts/seal-secret.sh
 
 # 3. GitHub 저장소를 만들고 Actions 시크릿 OCIR_USERNAME / OCIR_TOKEN 등록
-#    /workspace/infra/oracle/registry/sync-github-secrets.sh 로 일괄 등록 가능
+#    infra 저장소의 scripts/sync-github-secrets.sh crowd-now
 
-# 4. ArgoCD에 등록
-kubectl apply -f argocd/application.yaml
+# 4. ArgoCD에 등록 — infra 저장소 cluster/apps/services/crowd-now.yaml 을 커밋하면 root 앱이 만든다
 ```
-
-네임스페이스는 ArgoCD의 `CreateNamespace=true`가 만듭니다. 1·2번은 그보다 먼저 실행해야 하므로
-`kubectl create namespace crowd`를 한 번 해 두면 됩니다.
 
 장소 시드는 PreSync 마이그레이션 Job이 함께 넣으므로 따로 실행할 필요가 없습니다.
 
@@ -204,7 +199,7 @@ docker compose logs -f collector
 | 수집기 | 같은 코드베이스의 별도 프로세스 (`python -m backend.collector`) | API와 분리해 독립 배포·재시작 |
 | DB | PostgreSQL 18 (공용 인스턴스, 전용 스키마 `crowd_now`) | 로컬 `iair-postgres`, 운영 `postgres.database.svc` |
 | 프론트엔드 | React 19, TypeScript, Vite 7, TanStack Query, react-router, Tailwind CSS 4, Recharts | 지도: Kakao Maps JS SDK (교체 가능하게 캡슐화) |
-| 배포 | 단일 Docker 이미지(arm64) → OCIR → ArgoCD → k3s, `crowd.iair.app` | [infra/oracle](../../infra/oracle/README.md) 패턴 그대로. 아직 미구성 |
+| 배포 | 단일 Docker 이미지(arm64) → OCIR → ArgoCD → k3s, `crowd.iair.app` | [iair-dev/infra](https://github.com/iair-dev/infra) 패턴 그대로 |
 | 테스트 | pytest(+respx 픽스처), Vitest, Playwright | |
 
 ## 주요 결정 사항
@@ -221,5 +216,5 @@ docker compose logs -f collector
 
 ## 관련 문서
 
-- 로컬 인프라(PostgreSQL/MinIO, `iair-network`): [/workpsace/infra/README.md](../../infra/README.md)
-- 운영 클러스터(k3s, ArgoCD, OCIR, Cloudflare Tunnel): [/workpsace/infra/oracle/README.md](../../infra/oracle/README.md)
+- 로컬 인프라(PostgreSQL/MinIO, `iair-network`): [infra/local](https://github.com/iair-dev/infra/blob/main/local/README.md) (`/workspace/infra/local`)
+- 운영 클러스터(k3s, ArgoCD, OCIR, Cloudflare Tunnel): [docs/production.md](https://github.com/iair-dev/infra/blob/main/docs/production.md)

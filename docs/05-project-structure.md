@@ -105,7 +105,6 @@ crowd-now/
 │   ├── deployment-collector.yaml      # Deployment (Recreate)
 │   ├── migration-job.yaml             # ConfigMap(migrations) + PreSync Job
 │   └── sealed-secret.yaml             # SEOUL_OPENAPI_KEY, ADMIN_SECRET, KAKAO_MAP_APP_KEY
-├── argocd/application.yaml            # namespace crowd, path k8s
 ├── scripts/
 │   ├── seal-secret.sh                 # 기존 프로젝트 스크립트 복사
 │   ├── fetch-sample.sh                # 인증키로 샘플 응답을 fixtures/에 저장
@@ -187,8 +186,8 @@ TZ=Asia/Seoul
 
 ```bash
 # 최초 1회
-cd /workpsace/infra && make up                      # iair-postgres 기동
-cd /workpsace/app/crowd-now
+cd /workspace/infra/local && make up                # iair-postgres 기동
+cd /workspace/app/crowd-now
 cp .env.example .env                                # DATABASE_URL, SEOUL_OPENAPI_KEY 채움
 uv sync && npm --prefix frontend install
 npm run migrate && npm run seed

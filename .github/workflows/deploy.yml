@@ -1,5 +1,5 @@
 # git push → arm64 이미지 빌드 → OCIR 푸시 → 매니페스트 태그 갱신
-# /workspace/infra/oracle/registry/templates/github-workflow.yml 을 따릅니다.
+# infra 저장소(iair-dev/infra)의 templates/app/github-workflow.yml 을 따릅니다.
 #
 # 저장소 Settings → Secrets and variables → Actions 에 등록할 것:
 #   OCIR_USERNAME, OCIR_TOKEN
