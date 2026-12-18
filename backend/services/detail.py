@@ -19,7 +19,7 @@ from backend.api.schemas import (
     WeatherBlock,
 )
 from backend.domain.time import KST
-from backend.services import freshness
+from backend.services import baseline, freshness
 
 
 def _block(model, value):
@@ -38,6 +38,7 @@ def build_detail(
     interval = freshness.interval_for(row["tier"], intervals)
     full_interval = freshness.interval_for(row["tier"], full_intervals)
     capabilities = set(row.get("capabilities") or [])
+    observed = freshness.build(row["observed_at"], row["collected_at"], now, interval)
     detail_freshness = (
         freshness.build(
             row["detail_observed_at"],
@@ -67,7 +68,7 @@ def build_detail(
             ppltn_min=row["ppltn_min"],
             ppltn_max=row["ppltn_max"],
         ),
-        freshness=freshness.build(row["observed_at"], row["collected_at"], now, interval),
+        freshness=observed,
         demographics=_block(Demographics, row["demographics"]),
         forecasts=[
             ForecastPoint(
@@ -80,7 +81,7 @@ def build_detail(
             for item in forecasts
             if freshness.build(row["observed_at"], item["issued_at"], now, interval).status == "fresh"
         ],
-        baseline=None,
+        baseline=baseline.compare(row, row["observed_at"], available=observed.status != "unavailable"),
         weather=_block(WeatherBlock, row["weather"]) if "weather" in capabilities else None,
         air=_block(AirBlock, row["air"]) if "air" in capabilities else None,
         traffic=_block(TrafficBlock, row["traffic"]) if "traffic" in capabilities else None,

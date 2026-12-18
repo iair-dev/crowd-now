@@ -22,6 +22,7 @@ export function PlaceCard({
   const observedLabel = unavailable ? (observed ? '관측 갱신 대기' : '수집 대기')
     : `${clockTime(observed)} 관측${place.freshness.status === 'stale' ? ' · 지연' : ''}`;
   const highlighted = 'rounded-lg bg-surface-sunken px-0.5 py-1';
+  const quieter = !unavailable && place.baseline?.relative === 'quieter';
 
   return (
     <li className="flex items-stretch border-t border-line">
@@ -33,6 +34,7 @@ export function PlaceCard({
         </span>
         <span className={`text-center ${forecastMode ? '' : highlighted}`}>
           <CrowdPill level={unavailable ? null : place.crowd.level} size="sm" showIcon={false} />
+          {quieter && <span className="mt-0.5 block text-[11px] leading-tight font-medium text-accent">평소보다 한산</span>}
         </span>
         <span className={`text-center ${forecastMode ? highlighted : ''}`}>
           {place.forecast ? <CrowdPill level={place.forecast.level} size="sm" showIcon={false} />

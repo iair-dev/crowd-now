@@ -10,6 +10,7 @@ from backend.db import Database, from_settings
 from backend.logging import configure_logging
 from backend.providers.base import Provider
 from backend.providers.registry import get_provider
+from backend.repositories.baseline import BaselineRepository
 from backend.repositories.ops import OpsRepository
 from backend.repositories.places import PlaceScheduleRepository
 from backend.repositories.snapshots import ObservationStore, SnapshotRepository
@@ -74,10 +75,12 @@ class Collector:
                     "duration_ms": round((time.monotonic() - started) * 1000),
                 },
             )
-        retention = self.jobs.run_due(self.clock())
+        # 기준선 계산은 수십 초 걸린다. 이벤트 루프를 막지 않도록 스레드에서 돌린다.
+        retention = await asyncio.to_thread(self.jobs.run_due, self.clock())
         if retention:
             summary = (
                 f"스냅샷 {retention.snapshots} 행사 {retention.events} 실행 {retention.collect_runs}"
+                f" 기준선 {retention.baselines}"
             )
             self.logger.info("보존 정책 정리 완료", extra={"retention": summary})
         return result
@@ -152,6 +155,7 @@ def create_runtime(settings: Settings) -> CollectorRuntime:
         database,
         snapshot_retention_days=settings.snapshot_retention_days,
         timezone=settings.tz,
+        baseline=BaselineRepository(database),
     )
     collector = Collector(
         provider=provider,

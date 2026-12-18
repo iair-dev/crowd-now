@@ -42,6 +42,15 @@ class CrowdForecast(BaseModel):
     level: int
 
 
+class Baseline(BaseModel):
+    """같은 요일·시간대의 최근 8주 평소. `sample_count`는 유효한 주의 수다."""
+
+    avg_level: float | None = None
+    median_ppltn: int | None = None
+    relative: Literal["quieter", "similar", "busier"] | None = None
+    sample_count: int = 0
+
+
 class PlaceSummary(BaseModel):
     id: int
     external_code: str
@@ -56,6 +65,7 @@ class PlaceSummary(BaseModel):
     freshness: Freshness
     forecast: CrowdForecast | None = None
     detail_freshness: Freshness | None = None
+    baseline: Baseline | None = None
 
 
 class PlaceListResponse(BaseModel):
@@ -247,13 +257,6 @@ class EventItem(BaseModel):
     is_free: bool | None = None
     url: str | None = None
     thumbnail_url: str | None = None
-
-
-class Baseline(BaseModel):
-    avg_level: float | None = None
-    median_ppltn: int | None = None
-    relative: Literal["quieter", "similar", "busier"] | None = None
-    sample_count: int = 0
 
 
 class ExploreEvent(EventItem):

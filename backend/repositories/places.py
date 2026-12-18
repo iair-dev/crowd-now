@@ -10,6 +10,17 @@ RECENT_EVENTS = """
     AND (e.ends_on IS NULL OR e.ends_on >= %s)
 """
 
+# 최신 관측과 같은 요일·시간대의 평소 기준선. dow는 월요일이 0이다.
+BASELINE_JOIN = """
+    LEFT JOIN crowd_now.place_hourly_baseline b
+      ON b.place_id = p.id
+     AND b.dow = extract(isodow FROM l.observed_at AT TIME ZONE 'Asia/Seoul')::int - 1
+     AND b.hour = extract(hour FROM l.observed_at AT TIME ZONE 'Asia/Seoul')::int
+"""
+BASELINE_COLUMNS = """b.median_ppltn AS baseline_median_ppltn,
+    b.p25_ppltn AS baseline_p25_ppltn, b.p75_ppltn AS baseline_p75_ppltn,
+    b.sample_count AS baseline_weeks, b.avg_level AS baseline_avg_level"""
+
 
 class PlaceScheduleRepository:
     def __init__(self, database: Database):
@@ -106,6 +117,7 @@ class PlaceQueryRepository:
                            f.air->'pm10_level' AS pm10_level,
                            f.traffic->'level' AS traffic_level,
                            parking.free AS parking_free,
+                           {BASELINE_COLUMNS},
                            (SELECT count(*) FROM crowd_now.events e
                             WHERE {RECENT_EVENTS}) AS event_count
                     FROM crowd_now.places p
@@ -117,6 +129,7 @@ class PlaceQueryRepository:
                              AS lot(realtime boolean, capacity int, occupied int)
                         WHERE lot.realtime AND lot.capacity >= 0 AND lot.occupied >= 0
                     ) parking ON true
+                    {BASELINE_JOIN}
                     WHERE {" AND ".join(conditions)}
                     ORDER BY p.tier, p.name""",
                 tuple(params),
@@ -126,7 +139,7 @@ class PlaceQueryRepository:
         """장소, 최신 요약, 최신 스냅샷 본문, 마지막 full 스냅샷 본문을 한 번에 읽는다."""
         with self.database.connection() as connection:
             return connection.execute(
-                """SELECT p.id, p.region_code, p.external_code, p.name, p.name_en,
+                f"""SELECT p.id, p.region_code, p.external_code, p.name, p.name_en,
                           p.category, p.lat, p.lng, p.tier,
                           r.attribution, r.capabilities,
                           l.observed_at, l.collected_at, l.crowd_level, l.crowd_label,
@@ -134,12 +147,14 @@ class PlaceQueryRepository:
                           s.crowd_message, s.demographics,
                           f.observed_at AS detail_observed_at,
                           f.collected_at AS detail_collected_at,
-                          f.weather, f.air, f.traffic, f.parking, f.transit, f.bike, f.commercial
+                          f.weather, f.air, f.traffic, f.parking, f.transit, f.bike, f.commercial,
+                          {BASELINE_COLUMNS}
                    FROM crowd_now.places p
                    JOIN crowd_now.regions r ON r.code = p.region_code
                    LEFT JOIN crowd_now.place_latest l ON l.place_id = p.id
                    LEFT JOIN crowd_now.place_snapshots s ON s.id = l.snapshot_id
                    LEFT JOIN crowd_now.place_snapshots f ON f.id = l.full_snapshot_id
+                   {BASELINE_JOIN}
                    WHERE p.id = %s AND p.enabled""",
                 (place_id,),
             ).fetchone()

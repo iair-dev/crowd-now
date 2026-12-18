@@ -70,6 +70,6 @@ def runtime_config(request: Request) -> Response:
             map=MapConfig(provider="kakao", app_key=settings.kakao_map_app_key),
             default_region="seoul",
             refresh_interval_seconds=60,
-            features=FeatureFlags(sse=False, baseline=False),
+            features=FeatureFlags(sse=False, baseline=True),
         )
     )

@@ -43,6 +43,27 @@ describe('장소 카드', () => {
     expect(screen.getByText('붐빔')).toBeInTheDocument();
   });
 
+  it('같은 요일·시간대 평소보다 한산할 때만 표시한다', () => {
+    const quieter = { avg_level: 2.4, median_ppltn: 20000, relative: 'quieter' as const, sample_count: 8 };
+    const { rerender } = render(<PlaceCard place={place({ baseline: quieter })} selected={false} onSelect={() => {}} />);
+    expect(screen.getByText('평소보다 한산')).toBeInTheDocument();
+
+    rerender(<PlaceCard place={place({ baseline: { ...quieter, relative: 'busier' } })} selected={false} onSelect={() => {}} />);
+    expect(screen.queryByText('평소보다 한산')).not.toBeInTheDocument();
+
+    rerender(
+      <PlaceCard
+        place={place({
+          baseline: quieter,
+          freshness: { observed_at: null, collected_at: null, age_seconds: null, status: 'unavailable' },
+        })}
+        selected={false}
+        onSelect={() => {}}
+      />,
+    );
+    expect(screen.queryByText('평소보다 한산')).not.toBeInTheDocument();
+  });
+
   it('수집 대기 장소는 혼잡도 대신 안내를 보여준다', () => {
     render(
       <PlaceCard

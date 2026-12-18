@@ -205,7 +205,10 @@ export interface components {
             /** Message */
             message?: string | null;
         };
-        /** Baseline */
+        /**
+         * Baseline
+         * @description 같은 요일·시간대의 최근 8주 평소. `sample_count`는 유효한 주의 수다.
+         */
         Baseline: {
             /** Avg Level */
             avg_level?: number | null;
@@ -733,6 +736,7 @@ export interface components {
             freshness: components["schemas"]["Freshness"];
             forecast?: components["schemas"]["CrowdForecast"] | null;
             detail_freshness?: components["schemas"]["Freshness"] | null;
+            baseline?: components["schemas"]["Baseline"] | null;
         };
         /** ProviderHealth */
         ProviderHealth: {

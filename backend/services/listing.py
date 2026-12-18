@@ -12,7 +12,7 @@ from backend.api.schemas import (
     PlaceSummary,
 )
 from backend.domain.time import KST
-from backend.services import freshness
+from backend.services import baseline, freshness
 
 SORTS = ("least_crowded", "most_crowded", "name")
 STATUS_ORDER = {"fresh": 0, "stale": 1, "unavailable": 2}
@@ -33,6 +33,7 @@ def to_summary(
     )
     fields = ("temp", "sensible_temp", "pm10_level", "traffic_level", "parking_free")
     summary = {field: row[field] for field in fields} if detail.status != "unavailable" else {}
+    observed = freshness.build(row["observed_at"], row["collected_at"], now, interval)
     return PlaceSummary(
         id=row["id"],
         external_code=row["external_code"],
@@ -59,8 +60,9 @@ def to_summary(
             ).status
             == "fresh",
         ),
-        freshness=freshness.build(row["observed_at"], row["collected_at"], now, interval),
+        freshness=observed,
         detail_freshness=detail,
+        baseline=baseline.compare(row, row["observed_at"], available=observed.status != "unavailable"),
     )
 
 

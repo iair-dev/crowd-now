@@ -60,6 +60,7 @@ export function PlaceDetailPanel({ placeId, forecastAt, now, eventKey, focusedKe
   const population = formatPopulation(crowd.ppltn_min, crowd.ppltn_max);
   const token = crowdToken(crowd.level);
   const waiting = freshness.status === 'unavailable';
+  const usual = !waiting && data.baseline?.relative === 'quieter' ? data.baseline : null;
 
   const weatherFacts = [
     weather?.temp != null && { label: '기온', value: `${weather.temp}°` },
@@ -118,8 +119,14 @@ export function PlaceDetailPanel({ placeId, forecastAt, now, eventKey, focusedKe
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <CrowdPill level={crowd.level} />
+              {usual && <span className="rounded-full bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent">평소보다 한산</span>}
             </div>
             <p className="text-sm text-ink-muted">{crowd.message ?? token.description}</p>
+            {usual && (
+              <p className="text-xs text-ink-muted">
+                최근 {usual.sample_count}주 같은 요일·시간 평소 {formatPopulation(usual.median_ppltn, usual.median_ppltn)}
+              </p>
+            )}
           </div>
         )}
       </Section>}
