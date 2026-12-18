@@ -28,7 +28,7 @@ spec:
         runAsGroup: 10001
       containers:
         - name: migrate
-          image: icn.ocir.io/cnllupo1f1x2/crowd-now:86cadbcbe4bab917872d935794193d148822185b
+          image: icn.ocir.io/cnllupo1f1x2/crowd-now:e31a91329e092dde60aba12428979bc07e741daa
           command: ["/bin/sh", "-c"]
           args:
             - |
