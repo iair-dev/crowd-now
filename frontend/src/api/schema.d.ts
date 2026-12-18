@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/regions/{code}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Explore Events */
+        get: operations["explore_events_api_v1_regions__code__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/regions/{code}/rankings": {
         parameters: {
             query?: never;
@@ -365,6 +382,8 @@ export interface components {
         };
         /** EventItem */
         EventItem: {
+            /** External Key */
+            external_key?: string | null;
             /** Name */
             name: string;
             /** Period Text */
@@ -385,6 +404,59 @@ export interface components {
             url?: string | null;
             /** Thumbnail Url */
             thumbnail_url?: string | null;
+        };
+        /** ExploreEvent */
+        ExploreEvent: {
+            /** External Key */
+            external_key: string;
+            /** Name */
+            name: string;
+            /** Period Text */
+            period_text?: string | null;
+            /** Starts On */
+            starts_on?: string | null;
+            /** Ends On */
+            ends_on?: string | null;
+            /** Venue */
+            venue?: string | null;
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
+            /** Is Free */
+            is_free?: boolean | null;
+            /** Url */
+            url?: string | null;
+            /** Thumbnail Url */
+            thumbnail_url?: string | null;
+            /** Place Id */
+            place_id: number;
+            /** Place Name */
+            place_name: string;
+        };
+        /** ExploreEvents */
+        ExploreEvents: {
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /**
+             * Weekend Start
+             * Format: date
+             */
+            weekend_start: string;
+            /**
+             * Weekend End
+             * Format: date
+             */
+            weekend_end: string;
+            /** Starting Today */
+            starting_today: components["schemas"]["ExploreEvent"][];
+            /** Ending This Weekend */
+            ending_this_weekend: components["schemas"]["ExploreEvent"][];
+            /** Free Today */
+            free_today: components["schemas"]["ExploreEvent"][];
         };
         /** FeatureFlags */
         FeatureFlags: {
@@ -632,6 +704,11 @@ export interface components {
              * @default []
              */
             forecast_times: string[];
+            /**
+             * Comparison
+             * @default []
+             */
+            comparison: components["schemas"]["PlaceSummary"][];
         };
         /** PlaceSummary */
         PlaceSummary: {
@@ -906,6 +983,7 @@ export interface operations {
                 sort?: string;
                 q?: string;
                 forecast_at?: string | null;
+                compare?: string | null;
             };
             header?: never;
             path: {
@@ -922,6 +1000,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlaceListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    explore_events_api_v1_regions__code__events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExploreEvents"];
                 };
             };
             /** @description Validation Error */

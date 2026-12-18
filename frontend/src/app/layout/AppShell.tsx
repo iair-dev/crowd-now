@@ -1,22 +1,26 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useSearchParams } from 'react-router-dom';
 import { useRegions } from '@/api/queries';
 import { relativeTime } from '@/lib/time';
+import { parseComparison } from '@/lib/url-state';
 
 const NAV = [
   { to: '/', label: '지도', end: true },
-  { to: '/rankings', label: '랭킹', end: false },
+  { to: '/rankings', label: '둘러보기', end: false },
   { to: '/about', label: '안내', end: false },
 ];
 
 export function AppShell() {
   const { data } = useRegions();
   const region = data?.items[0];
+  const [params] = useSearchParams();
+  const comparison = parseComparison(params);
+  const search = comparison.length ? new URLSearchParams({ compare: comparison.join(',') }).toString() : '';
 
   return (
     <div className="flex min-h-full flex-col">
       <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-          <NavLink to="/" className="text-base font-bold">
+          <NavLink to={{ pathname: '/', search }} className="text-base font-bold">
             지금 어디 갈까
           </NavLink>
           {region && (
@@ -28,7 +32,7 @@ export function AppShell() {
             {NAV.map((item) => (
               <NavLink
                 key={item.to}
-                to={item.to}
+                to={{ pathname: item.to, search }}
                 end={item.end}
                 className={({ isActive }) =>
                   `rounded-lg px-3 py-1.5 text-sm transition-colors ${

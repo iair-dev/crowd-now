@@ -65,6 +65,7 @@ class PlaceListResponse(BaseModel):
     items: list[PlaceSummary]
     forecast_at: datetime | None = None
     forecast_times: list[datetime] = []
+    comparison: list[PlaceSummary] = []
 
 
 class Coordinates(BaseModel):
@@ -235,6 +236,7 @@ class BikeBlock(BaseModel):
 
 
 class EventItem(BaseModel):
+    external_key: str | None = None
     name: str
     period_text: str | None = None
     starts_on: date | None = None
@@ -252,6 +254,21 @@ class Baseline(BaseModel):
     median_ppltn: int | None = None
     relative: Literal["quieter", "similar", "busier"] | None = None
     sample_count: int = 0
+
+
+class ExploreEvent(EventItem):
+    external_key: str
+    place_id: int
+    place_name: str
+
+
+class ExploreEvents(BaseModel):
+    today: date
+    weekend_start: date
+    weekend_end: date
+    starting_today: list[ExploreEvent]
+    ending_this_weekend: list[ExploreEvent]
+    free_today: list[ExploreEvent]
 
 
 class PlaceDetail(BaseModel):

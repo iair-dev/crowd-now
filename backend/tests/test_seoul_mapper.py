@@ -56,6 +56,20 @@ def test_missing_optional_fields_are_allowed():
     assert result.events == []
 
 
+def test_event_sessions_with_distinct_links_have_distinct_keys():
+    session = {"EVENT_NM": "주말 공연", "EVENT_PERIOD": "2026-09-21", "EVENT_PLACE": "공연장"}
+    result = map_response(
+        {
+            "LIVE_PPLTN_STTS": {"PPLTN_TIME": "2026-09-20 14:05"},
+            "EVENT_STTS": [
+                {**session, "URL": "https://example.org/event?session=1"},
+                {**session, "URL": "https://example.org/event?session=2"},
+            ],
+        }
+    )
+    assert len({event.external_key for event in result.events}) == 2
+
+
 def test_missing_observed_time_is_rejected():
     with pytest.raises(SeoulMappingError):
         map_response({"LIVE_PPLTN_STTS": [{}]})

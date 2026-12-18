@@ -3,12 +3,11 @@ import { useQuery } from '@tanstack/react-query';
 import { apiGet, queryString } from './client';
 import type {
   ConfigResponse,
+  ExploreEvents,
   HistoryResponse,
   LiveTransit,
   PlaceDetail,
   PlaceListResponse,
-  RankingKind,
-  RankingResponse,
   RegionListResponse,
   SortOption,
 } from './types';
@@ -39,11 +38,13 @@ export function useRegions() {
   });
 }
 
-export function usePlaces(region: string, filters: PlaceFilters, forecastAt: string | null) {
+export function usePlaces(
+  region: string, filters: PlaceFilters, forecastAt: string | null, comparison: number[] = [],
+) {
   return useQuery({
-    queryKey: ['places', region, filters, forecastAt],
-    queryFn: ({ signal }) =>
-      apiGet<PlaceListResponse>(
+    queryKey: ['places', region, filters, forecastAt, comparison],
+    queryFn: async ({ signal }) => ({
+      ...await apiGet<PlaceListResponse>(
         `/regions/${region}/places` +
           queryString({
             category: filters.categories.join(','),
@@ -51,12 +52,24 @@ export function usePlaces(region: string, filters: PlaceFilters, forecastAt: str
             sort: filters.sort,
             q: filters.q,
             forecast_at: forecastAt,
+            compare: comparison.join(','),
           }),
         signal,
       ),
+      requestedForecast: forecastAt,
+    }),
     refetchInterval: REFRESH_MS,
     staleTime: 30_000,
     placeholderData: (previous, query) => query?.queryKey[1] === region ? previous : undefined,
+  });
+}
+
+export function useExploreEvents(region: string) {
+  return useQuery({
+    queryKey: ['explore-events', region],
+    queryFn: ({ signal }) => apiGet<ExploreEvents>(`/regions/${region}/events`, signal),
+    refetchInterval: REFRESH_MS,
+    staleTime: 30_000,
   });
 }
 
@@ -89,15 +102,5 @@ export function useHistory(placeId: number | null, hours = 24) {
       apiGet<HistoryResponse>(`/places/${placeId}/history${queryString({ hours })}`, signal),
     enabled: placeId != null,
     staleTime: 5 * 60_000,
-  });
-}
-
-export function useRankings(region: string, kind: RankingKind, limit = 10) {
-  return useQuery({
-    queryKey: ['rankings', region, kind, limit],
-    queryFn: ({ signal }) =>
-      apiGet<RankingResponse>(`/regions/${region}/rankings${queryString({ kind, limit })}`, signal),
-    refetchInterval: REFRESH_MS,
-    staleTime: 30_000,
   });
 }

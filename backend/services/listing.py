@@ -91,6 +91,8 @@ def build_list(
     full_intervals: tuple[int, int, int],
     forecasts: list[dict],
     forecast_at: datetime | None = None,
+    comparison_ids: tuple[int, ...] = (),
+    comparison_rows: tuple[dict, ...] = (),
     crowd_levels: tuple[int, ...] = (),
     sort: str = "least_crowded",
 ) -> PlaceListResponse:
@@ -112,9 +114,12 @@ def build_list(
         for row in points
         if following is not None and row["forecast_at"] == following
     }
-    items = [to_summary(row, now, intervals, full_intervals) for row in rows]
-    for item in items:
+    summaries = {}
+    for row in [*rows, *comparison_rows]:
+        item = to_summary(row, now, intervals, full_intervals)
         item.forecast = by_place.get(item.id)
+        summaries[item.id] = item
+    items = [summaries[row["id"]] for row in rows]
     if crowd_levels:
         items = [item for item in items if display_level(item, forecast_at is not None) in crowd_levels]
     items.sort(key=sort_key(sort, forecast=forecast_at is not None))
@@ -125,6 +130,7 @@ def build_list(
         items=items,
         forecast_at=following,
         forecast_times=times,
+        comparison=[summaries[place_id] for place_id in comparison_ids if place_id in summaries],
     )
 
 

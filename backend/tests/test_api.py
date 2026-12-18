@@ -287,6 +287,103 @@ async def test_arrival_filter_and_event_batches_agree_with_detail(api_app, clean
     assert ranking["items"] == []
 
 
+def add_test_place(database, name):
+    with database.connection() as conn:
+        return conn.execute(
+            """INSERT INTO crowd_now.places (region_code, external_code, name, category, lat, lng)
+               VALUES ('seoul', %s, %s, 'park', 37.55, 127.04) RETURNING id""",
+            (name, name),
+        ).fetchone()["id"]
+
+
+@requires_db
+async def test_pinned_place_order_and_forecasts_survive_search(api_app, clean_database):
+    app, first = api_app
+    second = add_test_place(clean_database, "서울숲공원")
+    third = add_test_place(clean_database, "남산공원")
+    moment = datetime.now(UTC)
+    arrival = moment.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    repository = SnapshotRepository(clean_database)
+    for place_id, level in [(first, 4), (second, 1)]:
+        repository.save(
+            place_id,
+            "light",
+            observation(
+                moment,
+                forecasts=[Forecast(arrival, level, None, None, None)],
+            ),
+            collected_at=moment,
+        )
+    path = "/api/v1/regions/seoul/places"
+    order = [first, third, second]
+    filters = {"q": "서울숲", "crowd_level": 1, "compare": ",".join(map(str, order))}
+    arrived = (await call(app, path, params={**filters, "forecast_at": arrival.isoformat()})).json()
+    assert [item["id"] for item in arrived["items"]] == [second]
+    assert [item["id"] for item in arrived["comparison"]] == order
+    assert [item["forecast"]["level"] if item["forecast"] else None for item in arrived["comparison"]] == [
+        4,
+        None,
+        1,
+    ]
+    assert (await call(app, path, params={"compare": "1,2,3,4"})).status_code == 400
+
+
+@requires_db
+async def test_explore_events_follow_seoul_calendar_and_preserve_sessions(
+    api_app, clean_database, monkeypatch
+):
+    app, first = api_app
+    second = add_test_place(clean_database, "서울숲공원")
+    # UTC는 금요일이지만 서울은 토요일이다.
+    moment = datetime(2026, 12, 18, 15, 10, tzinfo=UTC)
+    saturday = moment.date() + timedelta(days=1)
+    sunday = saturday + timedelta(days=1)
+    monday = sunday + timedelta(days=1)
+    monkeypatch.setattr("backend.api.routers.regions.now", lambda: moment)
+    monkeypatch.setattr("backend.api.routers.places.now", lambda: moment)
+    url = "https://example.org/exhibition?id=1"
+    opening = EventItem(
+        "opening",
+        "토요일 전시",
+        starts_on=saturday,
+        ends_on=sunday,
+        venue="전시장",
+        lat=37.55,
+        lng=127.04,
+        is_free=True,
+        url=url,
+    )
+    repository = SnapshotRepository(clean_database)
+    repository.save(
+        first,
+        "full",
+        observation(
+            moment,
+            events=[
+                opening,
+                replace(opening, external_key="opening2", url="https://example.org/exhibition?id=2"),
+                replace(
+                    opening, external_key="tomorrow", name="일요일 전시", starts_on=sunday, ends_on=monday
+                ),
+                EventItem("undated", "날짜 미정", is_free=True),
+            ],
+        ),
+        collected_at=moment,
+    )
+    repository.save(second, "full", observation(moment, events=[opening]), collected_at=moment)
+
+    response = await call(app, "/api/v1/regions/seoul/events")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["today"] == str(saturday)
+    assert data["weekend_end"] == str(sunday)
+    for key in ("starting_today", "ending_this_weekend", "free_today"):
+        items = {event["external_key"]: event["place_id"] for event in data[key]}
+        assert items == {"opening": second, "opening2": first}
+    detail = (await call(app, f"/api/v1/places/{second}")).json()
+    assert detail["events"][0]["external_key"] == "opening"
+
+
 async def test_unknown_api_path_is_json_even_when_frontend_is_built(tmp_path, monkeypatch):
     """화면 빌드가 있으면 catch-all이 HTML을 돌려주려 한다. API 경로는 예외로 둔다."""
     from backend import main

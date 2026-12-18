@@ -33,14 +33,17 @@ interface Props {
   /** 시트가 지도 아래쪽을 덮는 높이(px). 화면 맞춤과 이동에서 이만큼을 피한다. */
   bottomInset?: number;
   forecast?: boolean;
+  comparisonIds?: number[];
+  resultCount?: number;
 }
 
-function markerElement(place: PlaceSummary, selected: boolean, forecast: boolean): HTMLElement {
+function markerElement(place: PlaceSummary, selected: boolean, forecast: boolean, pinned: boolean): HTMLElement {
   const token = markerCrowd(place, forecast);
   const button = document.createElement('button');
   button.type = 'button';
-  button.title = `${place.name} · ${token.label}`;
-  button.setAttribute('aria-label', `지도 표시: ${place.name} ${token.label}`);
+  const pinLabel = pinned ? ' · 비교 고정' : '';
+  button.title = `${place.name} · ${token.label}${pinLabel}`;
+  button.setAttribute('aria-label', `지도 표시: ${place.name} ${token.label}${pinLabel}`);
   const size = selected ? 26 : 18;
   button.style.cssText = [
     `width:${size}px`,
@@ -51,6 +54,7 @@ function markerElement(place: PlaceSummary, selected: boolean, forecast: boolean
     'cursor:pointer',
     'padding:0',
     'box-shadow:0 1px 4px rgba(0,0,0,0.25)',
+    pinned ? 'outline:2px solid var(--color-accent);outline-offset:1px' : '',
     !forecast && place.freshness.status === 'unavailable' ? 'opacity:0.45' : '',
   ].join(';');
   return button;
@@ -113,6 +117,8 @@ export function KakaoMapView({
   onFocusFacility,
   bottomInset = 0,
   forecast = false,
+  comparisonIds = [],
+  resultCount = places.length,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<KakaoMap | null>(null);
@@ -133,8 +139,8 @@ export function KakaoMapView({
     width > 0 &&
     width < THIN_UNDER_WIDTH;
   const shown = useMemo(
-    () => (thinned ? places.filter((p) => p.tier === 1 || p.id === selectedId) : places),
-    [places, selectedId, thinned],
+    () => (thinned ? places.filter((p) => p.tier === 1 || p.id === selectedId || comparisonIds.includes(p.id)) : places),
+    [places, selectedId, thinned, comparisonIds],
   );
 
   // 지도 이벤트 핸들러는 한 번만 붙인다. 최신 값은 ref로 읽는다.
@@ -197,12 +203,13 @@ export function KakaoMapView({
     for (const place of shown) {
       seen.add(place.id);
       current.get(place.id)?.setMap(null);
-      const element = markerElement(place, place.id === selectedId, forecast);
+      const pinned = comparisonIds.includes(place.id);
+      const element = markerElement(place, place.id === selectedId, forecast, pinned);
       element.addEventListener('click', () => onSelect(place.id));
       const overlay = new maps.CustomOverlay({
         position: new maps.LatLng(place.lat, place.lng),
         content: element,
-        zIndex: place.id === selectedId ? 10 : 1,
+        zIndex: place.id === selectedId ? 10 : pinned ? 4 : 1,
       });
       overlay.setMap(map.current);
       current.set(place.id, overlay);
@@ -213,7 +220,7 @@ export function KakaoMapView({
         current.delete(id);
       }
     }
-  }, [shown, selectedId, onSelect, visible, forecast]);
+  }, [shown, selectedId, onSelect, visible, forecast, comparisonIds]);
 
   useEffect(() => {
     const maps = window.kakao?.maps;
@@ -334,9 +341,10 @@ export function KakaoMapView({
   return (
     <div className="relative h-full w-full">
       <div ref={container} className="h-full w-full" />
-      {thinned && (
+      {(thinned || places.length > resultCount) && (
         <p className="pointer-events-none absolute inset-x-0 top-2 z-10 mx-auto w-fit rounded-full border border-line bg-surface/90 px-3 py-1 text-xs text-ink-muted shadow-sm">
-          주요 {shown.length}곳 표시 · 확대하면 {places.length}곳 전부
+          {places.length > resultCount ? `검색 ${resultCount}곳 · 지도 ${shown.length}곳` : `주요 ${shown.length}곳 표시`}
+          {thinned && ` · 확대하면 ${places.length}곳 전부`}
         </p>
       )}
     </div>

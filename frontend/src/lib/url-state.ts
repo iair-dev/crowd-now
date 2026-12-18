@@ -3,6 +3,7 @@ import type { PlaceFilters } from '@/api/queries';
 import type { SortOption } from '@/api/types';
 
 const SORTS: SortOption[] = ['least_crowded', 'most_crowded', 'name'];
+export const COMPARISON_LIMIT = 3;
 export const DEFAULT_FILTERS: PlaceFilters = {
   categories: [],
   levels: [],
@@ -15,6 +16,11 @@ function list(value: string | null): string[] {
     .split(',')
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+export function parseComparison(params: URLSearchParams): number[] {
+  const ids = list(params.get('compare')).filter((id) => /^[0-9]+$/.test(id)).map(Number);
+  return [...new Set(ids.filter((id) => id > 0 && id <= 2_147_483_647))].slice(0, COMPARISON_LIMIT);
 }
 
 export function parseFilters(params: URLSearchParams): PlaceFilters {

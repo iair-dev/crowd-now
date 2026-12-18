@@ -79,6 +79,7 @@ class PlaceQueryRepository:
         *,
         categories: tuple[str, ...] = (),
         query: str = "",
+        place_ids: tuple[int, ...] = (),
         now: datetime,
     ) -> list[dict]:
         conditions = ["p.region_code = %s", "p.enabled"]
@@ -89,6 +90,9 @@ class PlaceQueryRepository:
         if query:
             conditions.append("(p.name ILIKE %s OR coalesce(p.name_en, '') ILIKE %s)")
             params.extend([f"%{query}%", f"%{query}%"])
+        if place_ids:
+            conditions.append("p.id = ANY(%s)")
+            params.append(list(place_ids))
         with self.database.connection() as connection:
             return connection.execute(
                 f"""SELECT p.id, p.external_code, p.name, p.name_en, p.category,
@@ -168,8 +172,8 @@ class PlaceQueryRepository:
         today = now.astimezone(KST).date()
         with self.database.connection() as connection:
             return connection.execute(
-                f"""SELECT e.name, e.period_text, e.starts_on, e.ends_on, e.venue, e.lat, e.lng,
-                           e.is_free, e.url, e.thumbnail_url
+                f"""SELECT e.external_key, e.name, e.period_text, e.starts_on, e.ends_on,
+                           e.venue, e.lat, e.lng, e.is_free, e.url, e.thumbnail_url
                    FROM crowd_now.places p
                    LEFT JOIN crowd_now.place_latest l ON l.place_id = p.id
                    JOIN crowd_now.events e ON {RECENT_EVENTS}
@@ -179,6 +183,19 @@ class PlaceQueryRepository:
                                  WHEN e.starts_on IS NOT NULL THEN 2 ELSE 3 END,
                             e.starts_on, e.name""",
                 (now - timedelta(hours=24), today, place_id, today, today),
+            ).fetchall()
+
+    def region_events(self, code: str, *, now: datetime) -> list[dict]:
+        with self.database.connection() as connection:
+            return connection.execute(
+                f"""SELECT e.external_key, e.name, e.period_text, e.starts_on, e.ends_on, e.venue,
+                           e.lat, e.lng, e.is_free, e.url, e.thumbnail_url, e.last_seen_at,
+                           p.id AS place_id, p.name AS place_name, p.lat AS place_lat, p.lng AS place_lng
+                    FROM crowd_now.places p
+                    LEFT JOIN crowd_now.place_latest l ON l.place_id = p.id
+                    JOIN crowd_now.events e ON {RECENT_EVENTS}
+                    WHERE p.region_code = %s AND p.enabled""",
+                (now - timedelta(hours=24), now.astimezone(KST).date(), code),
             ).fetchall()
 
     def history(

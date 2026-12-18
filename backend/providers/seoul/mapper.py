@@ -270,7 +270,8 @@ def _events(root: dict[str, Any]) -> list[EventItem]:
         period = _text(item.get("EVENT_PERIOD"))
         venue = _text(item.get("EVENT_PLACE"))
         starts_on, ends_on = _period(period)
-        key = hashlib.sha1(f"{name}|{period or ''}|{venue or ''}".encode()).hexdigest()[:16]
+        url = _text(item.get("URL"))
+        key = hashlib.sha1(f"{name}|{period or ''}|{venue or ''}|{url or ''}".encode()).hexdigest()[:16]
         pay = _text(item.get("PAY_YN"))
         result.append(
             EventItem(
@@ -283,7 +284,7 @@ def _events(root: dict[str, Any]) -> list[EventItem]:
                 lat=_number(item.get("EVENT_Y")),
                 lng=_number(item.get("EVENT_X")),
                 is_free=True if pay in {"N", "무료"} else False if pay in {"Y", "유료"} else None,
-                url=_text(item.get("URL")),
+                url=url,
                 thumbnail_url=_text(item.get("THUMBNAIL")),
             )
         )

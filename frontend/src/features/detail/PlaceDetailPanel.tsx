@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { facilitiesOf } from '@/features/map/facilities';
 import { crowdToken, formatPopulation } from '@/lib/crowd';
 import { clockTime, seoulDate } from '@/lib/time';
+import { EventInfo, eventSourceUrl } from '@/features/explore/EventInfo';
 import { ArrivalForecast } from './ArrivalForecast';
 import { FacilityList } from './FacilityList';
 import { Facts, Section } from './Section';
@@ -17,6 +18,7 @@ interface Props {
   placeId: number;
   forecastAt: string | null;
   now: Date;
+  eventKey?: string | null;
   focusedKey?: string | null;
   /** 지도를 쓸 수 있을 때만 넘어온다. 없으면 시설 목록을 누를 수 없게 그린다. */
   onFocusFacility?: (key: string) => void;
@@ -24,7 +26,7 @@ interface Props {
 
 const TRAFFIC_LABELS = ['', '원활', '서행', '정체'];
 
-export function PlaceDetailPanel({ placeId, forecastAt, now, focusedKey, onFocusFacility }: Props) {
+export function PlaceDetailPanel({ placeId, forecastAt, now, eventKey, focusedKey, onFocusFacility }: Props) {
   const { data, isLoading, error } = usePlace(placeId);
   const [expandedEventsAt, setExpandedEventsAt] = useState<number | null>(null);
   const history = useHistory(placeId, 24);
@@ -51,7 +53,10 @@ export function PlaceDetailPanel({ placeId, forecastAt, now, focusedKey, onFocus
     );
   }
 
-  const { crowd, freshness, weather, air, traffic, parking, transit, bike, events } = data;
+  const { crowd, freshness, weather, air, traffic, parking, transit, bike } = data;
+  const event = eventKey ? data.events.find((item) => item.external_key === eventKey) : undefined;
+  const events = data.events.filter((item) => item !== event);
+  const sourceUrl = eventSourceUrl(event?.url);
   const population = formatPopulation(crowd.ppltn_min, crowd.ppltn_max);
   const token = crowdToken(crowd.level);
   const waiting = freshness.status === 'unavailable';
@@ -91,7 +96,22 @@ export function PlaceDetailPanel({ placeId, forecastAt, now, focusedKey, onFocus
 
   return (
     <article className="space-y-4 p-4">
-      <Section title="최근 관측" aside={<FreshnessBadge freshness={freshness} />}>
+      {eventKey && (
+        <Section title={event ? '선택한 행사' : '행사 일정'}>
+          {event ? (
+            <div className="space-y-2">
+              <p className="font-semibold">{event.name}</p>
+              <EventInfo event={event} />
+              <p className="text-xs text-ink-muted">운영 시간과 회차는 주최 기관에서 확인해 주세요.</p>
+              {sourceUrl && <a href={sourceUrl} target="_blank" rel="noreferrer noopener"
+                className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline underline-offset-2">
+                행사 원문 확인
+              </a>}
+            </div>
+          ) : <p className="text-sm text-ink-muted">선택한 행사가 최신 목록에 없어요.</p>}
+        </Section>
+      )}
+      {!event && <Section title="최근 관측" aside={<FreshnessBadge freshness={freshness} />}>
         {waiting ? (
           <p className="text-sm text-ink-muted">아직 수집되지 않은 장소입니다.</p>
         ) : (
@@ -102,12 +122,12 @@ export function PlaceDetailPanel({ placeId, forecastAt, now, focusedKey, onFocus
             <p className="text-sm text-ink-muted">{crowd.message ?? token.description}</p>
           </div>
         )}
-      </Section>
+      </Section>}
 
       <ArrivalForecast data={data} forecastAt={forecastAt} now={now} />
 
-      {(events.length > 0 || data.events_freshness) && (
-        <Section title={events.length > 0 ? `주변 행사 ${events.length}건` : '주변 행사'}>
+      {(events.length > 0 || (!event && data.events_freshness)) && (
+        <Section title={event ? '다른 주변 행사' : events.length > 0 ? `주변 행사 ${events.length}건` : '주변 행사'}>
           {data.events_freshness && data.events_freshness.status !== 'fresh' && (
             <p className="mb-2 text-xs text-ink-muted">행사 정보 갱신 지연</p>
           )}
@@ -115,9 +135,9 @@ export function PlaceDetailPanel({ placeId, forecastAt, now, focusedKey, onFocus
           <ul className="space-y-2">
             {(allEvents ? events : events.slice(0, 3)).map((event, index) => (
               <li key={`${event.name}-${index}`} className="text-sm">
-                {event.url ? (
+                {eventSourceUrl(event.url) ? (
                   <a
-                    href={event.url}
+                    href={eventSourceUrl(event.url) ?? undefined}
                     target="_blank"
                     rel="noreferrer noopener"
                     className="font-medium text-accent underline underline-offset-2"

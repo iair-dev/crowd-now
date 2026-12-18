@@ -77,10 +77,13 @@
 | `sort` | `least_crowded` / `most_crowded` / `name` | `least_crowded` |
 | `q` | 장소명 부분 일치 | |
 | `forecast_at` | 현재 이후 12시간 이내의 ISO 8601 시각. 시간대 오프셋 포함 | 최근 관측 기준 |
+| `compare` | 비교할 장소 ID. 쉼표로 연결해 최대 3개 | 미선택 |
 
 `forecast_at`을 지정하면 혼잡도 필터와 정렬에 해당 시각의 예상을 사용한다. 예보가 없는 장소는 혼잡도 필터에서 제외하며, 필터가 없으면 마지막에 배치한다. `crowd`에는 항상 관측값을 담고 `forecast`에 예상 단계와 시각을 담는다. 기본 응답의 예상 시각은 지역의 첫 유효한 미래 예보다. 응답의 `forecast_times`는 장소 검색과 필터에 관계없이 지역에서 고를 수 있는 시각을 제공한다.
 
 `summary`의 날씨·주차 등은 마지막 전체 수집에서 읽고 `detail_freshness`로 갱신 상태를 확인한다. `events_confirmed`는 행사 목록을 최근 전체 수집에서 확인했는지를 나타낸다.
+
+`comparison`은 지정한 장소를 입력 순서대로 반환한다. 장소 검색·카테고리·혼잡도 필터는 `items`에 적용한다. 비교 항목은 해당 장소의 관측과 동일한 요청 시각의 예보를 담는다.
 ```json
 {
   "region": "seoul", "generated_at": "2026-09-20T14:07:00+09:00", "total": 120,
@@ -97,6 +100,12 @@
   ]
 }
 ```
+
+### `GET /regions/{code}/events`
+
+둘러보기의 행사 목록을 반환한다. `today`, `weekend_start`, `weekend_end`는 한국 날짜다. `starting_today`에는 오늘 시작하는 행사, `ending_this_weekend`에는 이번 토·일 중 오늘 이후 또는 당일에 끝나는 행사, `free_today`에는 오늘이 행사 기간에 포함되며 무료가 확인된 행사가 들어간다.
+
+행사별 `external_key`와 `place_id`로 장소 상세에 연결할 수 있다. `place_name`은 혼잡도 관측 장소의 이름이고, `venue`는 행사장이다. 여러 장소가 같은 행사를 수집한 경우 한 목록에서 중복을 제거한다.
 
 ### `GET /places/{id}`
 상세 화면 한 번 호출. `capabilities`에 없는 항목은 키 자체를 생략한다.

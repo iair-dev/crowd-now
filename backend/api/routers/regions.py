@@ -10,6 +10,7 @@ from backend.api.deps import cached, database_of, now, settings_of
 from backend.api.errors import ApiError
 from backend.api.schemas import (
     Coordinates,
+    ExploreEvents,
     PlaceListResponse,
     RankingResponse,
     RegionListResponse,
@@ -19,6 +20,7 @@ from backend.domain.time import KST
 from backend.repositories.places import PlaceQueryRepository
 from backend.repositories.regions import RegionRepository
 from backend.services import freshness as freshness_service
+from backend.services.explore import build_explore_events
 from backend.services.listing import SORTS, build_list
 from backend.services.rankings import KINDS, build_rankings
 
@@ -36,6 +38,15 @@ def _levels(value: str | None) -> tuple[int, ...]:
             raise ApiError("invalid_parameter", "crowd_level은 1~4 사이의 값입니다.")
         result.append(int(part))
     return tuple(result)
+
+
+def _comparison(value: str | None) -> tuple[int, ...]:
+    parts = _split(value)
+    if len(parts) > 3 or any(
+        not part.isascii() or not part.isdecimal() or not 0 < int(part) <= 2_147_483_647 for part in parts
+    ):
+        raise ApiError("invalid_parameter", "비교 장소 ID는 최대 3개까지 선택할 수 있습니다.")
+    return tuple(dict.fromkeys(map(int, parts)))
 
 
 @router.get("/regions", response_model=RegionListResponse)
@@ -68,6 +79,7 @@ def list_places(
     sort: str = "least_crowded",
     q: str = Query(default="", max_length=60),
     forecast_at: AwareDatetime | None = None,
+    compare: str | None = Query(default=None, max_length=32),
 ) -> Response:
     if sort not in SORTS:
         raise ApiError("invalid_parameter", f"sort는 {', '.join(SORTS)} 중 하나입니다.")
@@ -86,6 +98,12 @@ def list_places(
         query=q.strip(),
         now=moment,
     )
+    comparison_ids = _comparison(compare)
+    matching_ids = {row["id"] for row in rows}
+    missing_ids = tuple(ident for ident in comparison_ids if ident not in matching_ids)
+    comparison_rows = (
+        repository.list_with_latest(code, place_ids=missing_ids, now=moment) if missing_ids else []
+    )
     payload = build_list(
         code,
         rows,
@@ -96,8 +114,20 @@ def list_places(
         forecast_at=forecast_at,
         crowd_levels=_levels(crowd_level),
         sort=sort,
+        comparison_ids=comparison_ids,
+        comparison_rows=tuple(comparison_rows),
     )
     return cached(request, payload)
+
+
+@router.get("/regions/{code}/events", response_model=ExploreEvents)
+def explore_events(request: Request, code: str) -> Response:
+    database = database_of(request)
+    if RegionRepository(database).get(code) is None:
+        raise ApiError("not_found", "지역을 찾을 수 없습니다.")
+    moment = now()
+    rows = PlaceQueryRepository(database).region_events(code, now=moment)
+    return cached(request, build_explore_events(rows, moment))
 
 
 @router.get("/regions/{code}/rankings", response_model=RankingResponse)
