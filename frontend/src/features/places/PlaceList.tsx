@@ -62,7 +62,6 @@ export function PlaceList({
             place={place}
             selected={place.id === selectedId}
             onSelect={onSelect}
-            forecastMode={forecastMode}
             pinned={comparisonIds.includes(place.id)}
             comparisonFull={comparisonFull}
             onToggleComparison={onToggleComparison}

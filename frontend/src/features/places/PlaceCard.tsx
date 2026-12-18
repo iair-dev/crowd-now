@@ -5,7 +5,6 @@ import { clockTime } from '@/lib/time';
 interface Props {
   place: PlaceSummary;
   selected: boolean;
-  forecastMode?: boolean;
   onSelect: (id: number) => void;
   pinned?: boolean;
   comparisonFull?: boolean;
@@ -15,13 +14,12 @@ interface Props {
 export const PLACE_COLUMNS = 'grid grid-cols-[minmax(0,1.6fr)_minmax(4rem,1fr)_minmax(4rem,1fr)] items-center gap-1.5 px-2.5';
 
 export function PlaceCard({
-  place, selected, forecastMode = false, onSelect, pinned = false, comparisonFull, onToggleComparison,
+  place, selected, onSelect, pinned = false, comparisonFull, onToggleComparison,
 }: Props) {
   const unavailable = place.freshness.status === 'unavailable';
   const observed = place.freshness.observed_at;
   const observedLabel = unavailable ? (observed ? '관측 갱신 대기' : '수집 대기')
     : `${clockTime(observed)} 관측${place.freshness.status === 'stale' ? ' · 지연' : ''}`;
-  const highlighted = 'rounded-lg bg-surface-sunken px-0.5 py-1';
   const quieter = !unavailable && place.baseline?.relative === 'quieter';
 
   return (
@@ -32,11 +30,11 @@ export function PlaceCard({
           <span className="block wrap-anywhere text-sm leading-tight font-semibold">{place.name}</span>
           <span className="mt-1 block text-xs text-ink-muted tabular-nums">{observedLabel}</span>
         </span>
-        <span className={`text-center ${forecastMode ? '' : highlighted}`}>
+        <span className="text-center">
           <CrowdPill level={unavailable ? null : place.crowd.level} size="sm" showIcon={false} />
           {quieter && <span className="mt-0.5 block text-[11px] leading-tight font-medium text-accent">평소보다 한산</span>}
         </span>
-        <span className={`text-center ${forecastMode ? highlighted : ''}`}>
+        <span className="text-center">
           {place.forecast ? <CrowdPill level={place.forecast.level} size="sm" showIcon={false} />
             : <span className="text-xs text-ink-muted">예상 없음</span>}
         </span>
