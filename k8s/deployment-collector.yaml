@@ -25,7 +25,7 @@ spec:
         runAsGroup: 10001
       containers:
         - name: collector
-          image: icn.ocir.io/cnllupo1f1x2/crowd-now:a902d242b759c430366daeaba9775fccbff98926
+          image: icn.ocir.io/cnllupo1f1x2/crowd-now:8f24fa532aed73af895072418ffac7003fc5dc18
           command: ["python", "-m", "backend.collector"]
           securityContext:
             allowPrivilegeEscalation: false
