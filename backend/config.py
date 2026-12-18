@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     seoul_daily_quota: int = Field(default=0, ge=0)
     seoul_active_place_limit: int = Field(default=0, ge=0)
     seoul_rate_limit_per_sec: float = Field(default=1, gt=0, le=10)
+    # 서울시 문화행사 정보 동기화 주기(시간). 0이면 끈다. 인증키가 없으면 돌지 않는다.
+    seoul_culture_interval_hours: int = Field(default=6, ge=0)
     # 티어 1·2·3의 분 단위 주기. full은 응답이 수백 KB라 light보다 드물게 받는다.
     seoul_light_interval_min: Annotated[tuple[int, int, int], NoDecode] = (5, 10, 15)
     seoul_full_interval_min: Annotated[tuple[int, int, int], NoDecode] = (10, 30, 60)

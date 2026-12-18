@@ -407,6 +407,12 @@ export interface components {
             url?: string | null;
             /** Thumbnail Url */
             thumbnail_url?: string | null;
+            /** Fee */
+            fee?: string | null;
+            /** Hours */
+            hours?: string | null;
+            /** Category */
+            category?: string | null;
         };
         /** ExploreEvent */
         ExploreEvent: {
@@ -432,6 +438,12 @@ export interface components {
             url?: string | null;
             /** Thumbnail Url */
             thumbnail_url?: string | null;
+            /** Fee */
+            fee?: string | null;
+            /** Hours */
+            hours?: string | null;
+            /** Category */
+            category?: string | null;
             /** Place Id */
             place_id: number;
             /** Place Name */

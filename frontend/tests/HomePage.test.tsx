@@ -83,7 +83,8 @@ const detail = {
   parking: { realtime_count: 1, total_capacity: 100, total_occupied: 60, lots: [{ realtime: true, name: '공영', capacity: 100, occupied: 60 }] },
   transit: { subway: [], bus: [] },
   bike: { total_parked: 12, stations: [] },
-  events: [{ external_key: 'festival', name: '광화문 문화행사', period_text: '2026-09-19~2026-09-21', venue: '광화문광장', is_free: true, url: null, thumbnail_url: null, starts_on: null, ends_on: null, lat: null, lng: null }],
+  events: [{ external_key: 'festival', name: '광화문 문화행사', period_text: '2026-09-19~2026-09-21', venue: '광화문광장', is_free: true, url: null, thumbnail_url: null, starts_on: null, ends_on: null, lat: null, lng: null,
+    hours: '(일-목) 17:30~22:00', fee: null, category: '축제-문화/예술' }],
   detail_freshness: fresh,
   attribution: '서울 열린데이터광장 · 서울시 실시간 도시데이터',
 };
@@ -254,9 +255,11 @@ describe('둘러보기', () => {
     const user = userEvent.setup();
     renderApp('/rankings');
     const start = await screen.findByRole('region', { name: '오늘 시작' });
+    expect(within(start).getByText('(일-목) 17:30~22:00')).toBeInTheDocument();
     await user.click(within(start).getByRole('link', { name: /광화문 문화행사/ }));
     const panel = await screen.findByRole('dialog', { name: '장소 상세' });
     expect(await within(panel).findByText('선택한 행사')).toBeInTheDocument();
+    expect(within(panel).getByText('운영 시간 (일-목) 17:30~22:00')).toBeInTheDocument();
     expect(within(panel).getByText('시간별 예상')).toBeInTheDocument();
     await user.click(within(panel).getByRole('button', { name: '상세 닫기' }));
     expect(await screen.findByRole('region', { name: '오늘 시작' })).toBeInTheDocument();

@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { facilitiesOf } from '@/features/map/facilities';
 import { crowdToken, formatPopulation } from '@/lib/crowd';
 import { clockTime, seoulDate } from '@/lib/time';
-import { EventInfo, eventSourceUrl } from '@/features/explore/EventInfo';
+import { EventInfo, eventHours, eventPrice, eventSourceUrl } from '@/features/explore/EventInfo';
 import { ArrivalForecast } from './ArrivalForecast';
 import { FacilityList } from './FacilityList';
 import { Facts, Section } from './Section';
@@ -103,7 +103,10 @@ export function PlaceDetailPanel({ placeId, forecastAt, now, eventKey, focusedKe
             <div className="space-y-2">
               <p className="font-semibold">{event.name}</p>
               <EventInfo event={event} />
-              <p className="text-xs text-ink-muted">운영 시간과 회차는 주최 기관에서 확인해 주세요.</p>
+              {eventHours(event)
+                ? <p className="text-sm">운영 시간 {eventHours(event)}</p>
+                : <p className="text-xs text-ink-muted">운영 시간과 회차는 주최 기관에서 확인해 주세요.</p>}
+              {event.fee && <p className="text-sm">요금 {event.fee}</p>}
               {sourceUrl && <a href={sourceUrl} target="_blank" rel="noreferrer noopener"
                 className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline underline-offset-2">
                 행사 원문 확인
@@ -157,10 +160,11 @@ export function PlaceDetailPanel({ placeId, forecastAt, now, eventKey, focusedKe
                 <div className="text-xs text-ink-muted">
                   {[event.starts_on === today ? '오늘 시작' : null, event.venue, event.period_text ??
                     (event.starts_on && event.ends_on ? `${event.starts_on}~${event.ends_on}` : '일정 확인 필요'),
-                    event.is_free === true ? '무료' : null]
+                    eventPrice(event)]
                     .filter(Boolean)
                     .join(' · ')}
                 </div>
+                {eventHours(event) && <div className="line-clamp-1 text-xs text-ink-muted">{eventHours(event)}</div>}
               </li>
             ))}
           </ul>

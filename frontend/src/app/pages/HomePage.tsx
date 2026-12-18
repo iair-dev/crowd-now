@@ -259,7 +259,7 @@ export function HomePage() {
               />
               {/* 모바일에서는 푸터가 시트에 가려 닿지 않는다. 출처는 여기서 밝힌다. */}
               <p className="pb-2 text-center text-xs text-ink-muted md:hidden">
-                출처: {region?.attribution ?? '서울 열린데이터광장 · 서울시 실시간 도시데이터'}
+                출처: {region?.attribution ?? '서울 열린데이터광장 · 서울시 실시간 도시데이터 · 서울시 문화행사 정보'}
               </p>
             </div>
           )}

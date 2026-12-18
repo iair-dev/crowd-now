@@ -138,10 +138,13 @@
                "bus": [ { "stop": "홍대입구역", "ars_id": "14015", "arrivals": [ { "route": "273", "message": "3분 후" } ] } ] },
   "bike": { "total_parked": 37, "stations": [ { "name": "홍대입구역 2번출구", "parked": 12, "racks": 20, "lat": 0, "lng": 0 } ] },
   "events": [ { "name": "홍대 버스킹 페스티벌", "period_text": "2026-09-19~2026-09-21", "starts_on": "2026-09-19",
-                "ends_on": "2026-09-21", "venue": "걷고싶은거리", "is_free": true, "url": "https://...", "thumbnail_url": "https://..." } ],
-  "attribution": "서울 열린데이터광장 · 서울시 실시간 도시데이터"
+                "ends_on": "2026-09-21", "venue": "걷고싶은거리", "is_free": true, "url": "https://...", "thumbnail_url": "https://...",
+                "fee": null, "hours": "18:00 ~ 23:00", "category": "축제-문화/예술" } ],
+  "attribution": "서울 열린데이터광장 · 서울시 실시간 도시데이터 · 서울시 문화행사 정보"
 }
 ```
+행사의 `fee`·`hours`·`category`는 서울시 문화행사 정보에서 원문 주소의 `cultcode`로 연결해 채운다. 연결되지 않으면 `null`이다. `is_free`는 도시데이터 값이 없을 때만 문화행사 정보로 보완한다. 둘러보기 행사(`/regions/{code}/events`)도 같은 필드를 갖는다.
+
 `baseline`은 최근 관측을 같은 요일·시간대의 평소와 비교한다. `relative`는 `quieter | similar | busier`이고 `sample_count`는 유효한 주의 수다.
 
 - 수집기가 매일 04:30 KST 이후 한 번 오늘 직전 8주로 `place_hourly_baseline`을 다시 만든다. 같은 관측 시각의 중복은 하나로 친다. 날짜·시간대마다 관측이 3건 이상이면 그 주의 대표값으로 중앙값을 쓴다. 공휴일은 빼고, 대표값들의 중앙값과 사분위를 저장한다.

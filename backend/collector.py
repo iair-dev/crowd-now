@@ -3,7 +3,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from backend.config import Settings
 from backend.db import Database, from_settings
@@ -11,9 +11,11 @@ from backend.logging import configure_logging
 from backend.providers.base import Provider
 from backend.providers.registry import get_provider
 from backend.repositories.baseline import BaselineRepository
+from backend.repositories.culture import CultureRepository
 from backend.repositories.ops import OpsRepository
 from backend.repositories.places import PlaceScheduleRepository
 from backend.repositories.snapshots import ObservationStore, SnapshotRepository
+from backend.scheduling.culture import CultureSync
 from backend.scheduling.jobs import MaintenanceJobs
 from backend.scheduling.planner import CollectionKind, Planner
 from backend.scheduling.runner import Runner, RunResult
@@ -38,6 +40,7 @@ class Collector:
         tick_seconds: int = 30,
         clock: Callable[[], datetime] = utc_now,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        culture: CultureSync | None = None,
     ):
         self.provider = provider
         self.planner = planner
@@ -50,6 +53,7 @@ class Collector:
         self.tick_seconds = tick_seconds
         self.clock = clock
         self.sleep = sleep
+        self.culture = culture
         self.logger = logging.getLogger("backend.collector")
 
     async def cycle(self) -> RunResult:
@@ -83,6 +87,15 @@ class Collector:
                 f" 기준선 {retention.baselines}"
             )
             self.logger.info("보존 정책 정리 완료", extra={"retention": summary})
+        if self.culture is not None:
+            try:
+                synced = await self.culture.run_due(self.clock())
+            except Exception as error:
+                # 행사 보완 정보가 늦어져도 혼잡도 수집은 계속한다.
+                self.logger.warning("문화행사 정보 동기화 실패", extra={"error": str(error)})
+            else:
+                if synced is not None:
+                    self.logger.info("문화행사 정보 동기화 완료", extra={"culture_events": synced})
         return result
 
     async def collect_once(self, *, kind: CollectionKind, limit: int) -> RunResult:
@@ -167,8 +180,20 @@ def create_runtime(settings: Settings) -> CollectorRuntime:
         daily_quota=settings.seoul_daily_quota,
         timezone=settings.tz,
         tick_seconds=settings.collector_tick_seconds,
+        culture=_culture_sync(settings, provider, database),
     )
     return CollectorRuntime(database, provider, collector)
+
+
+def _culture_sync(settings: Settings, provider: Provider, database: Database) -> CultureSync | None:
+    client = getattr(provider, "client", None)
+    if not settings.seoul_openapi_key.get_secret_value().strip() or client is None:
+        return None
+    return CultureSync(
+        client,
+        CultureRepository(database),
+        interval=timedelta(hours=settings.seoul_culture_interval_hours),
+    )
 
 
 async def run_collector(settings: Settings | None = None) -> None:

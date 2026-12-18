@@ -24,11 +24,23 @@ export function eventSourceUrl(url?: string | null) {
   }
 }
 
-export function EventInfo({ event }: { event: EventItem }) {
+export function eventPrice(event: EventItem) {
+  return event.is_free === true ? '무료' : event.is_free === false ? '유료' : null;
+}
+
+/** 문화행사 정보의 운영 시간. '공연별 상이'처럼 시각이 없으면 원문 확인으로 돌린다. */
+export function eventHours(event: EventItem) {
+  return event.hours && /\d/.test(event.hours) ? event.hours : null;
+}
+
+export function EventInfo({ event, hours = false }: { event: EventItem; hours?: boolean }) {
+  const time = hours ? eventHours(event) : null;
   return (
-    <p className="text-xs leading-relaxed text-ink-muted">
-      {[eventPeriod(event), event.venue, event.is_free === true ? '무료' : null]
-        .filter(Boolean).join(' · ')}
-    </p>
+    <>
+      <p className="text-xs leading-relaxed text-ink-muted">
+        {[eventPeriod(event), event.venue, eventPrice(event)].filter(Boolean).join(' · ')}
+      </p>
+      {time && <p className="line-clamp-2 text-xs leading-relaxed text-ink-muted">{time}</p>}
+    </>
   );
 }

@@ -16,7 +16,7 @@ export function AboutPage() {
       <section className="space-y-2">
         <h2 className="font-semibold">데이터 출처</h2>
         <p className="text-sm text-ink-muted">
-          {region?.attribution ?? '서울 열린데이터광장 · 서울시 실시간 도시데이터'}
+          {region?.attribution ?? '서울 열린데이터광장 · 서울시 실시간 도시데이터 · 서울시 문화행사 정보'}
         </p>
       </section>
 

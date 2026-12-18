@@ -50,7 +50,20 @@ class SeoulApiClient:
         service = "citydata" if full else "citydata_ppltn"
         key = quote(self.api_key, safe="")
         place = quote(external_code, safe="")
-        url = f"{self.base_url}/{key}/json/{service}/1/5/{place}"
+        return await self._get(f"{self.base_url}/{key}/json/{service}/1/5/{place}")
+
+    async def fetch_culture_events(self, start: int, end: int) -> dict:
+        """서울시 문화행사 정보 한 페이지. 범위를 넘으면 빈 응답을 돌려준다."""
+        self.last_request_attempts = 0
+        key = quote(self.api_key, safe="")
+        try:
+            return await self._get(f"{self.base_url}/{key}/json/culturalEventInfo/{start}/{end}/")
+        except SeoulApiError as error:
+            if error.code == "INFO-200":  # 해당하는 데이터가 없습니다
+                return {}
+            raise
+
+    async def _get(self, url: str) -> dict:
         try:
             payload = await self._request(url)
         except SeoulRetryableError as error:

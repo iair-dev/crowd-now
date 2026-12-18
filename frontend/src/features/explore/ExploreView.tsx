@@ -73,7 +73,7 @@ function ExploreEventList({ region }: { region: string }) {
                     className="block rounded-md px-1 py-3 hover:bg-surface-sunken">
                     <span className="block text-sm leading-snug font-semibold break-words">{event.name}</span>
                     <span className="mt-1 block text-xs text-accent">{event.place_name}</span>
-                    <EventInfo event={event} />
+                    <EventInfo event={event} hours />
                   </Link>
                 </li>
               ))}

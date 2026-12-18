@@ -17,6 +17,14 @@ BASELINE_JOIN = """
      AND b.dow = extract(isodow FROM l.observed_at AT TIME ZONE 'Asia/Seoul')::int - 1
      AND b.hour = extract(hour FROM l.observed_at AT TIME ZONE 'Asia/Seoul')::int
 """
+# 도시데이터 행사의 원문 주소에 있는 cultcode로 문화행사 정보를 붙인다.
+CULTURE_JOIN = """
+    LEFT JOIN crowd_now.culture_events c
+      ON c.cultcode = substring(e.url from '[?&]cultcode=([0-9]+)')
+"""
+EVENT_COLUMNS = """e.external_key, e.name, e.period_text, e.starts_on, e.ends_on, e.venue,
+    e.lat, e.lng, COALESCE(e.is_free, c.is_free) AS is_free, e.url, e.thumbnail_url,
+    c.fee, c.hours, c.category"""
 BASELINE_COLUMNS = """b.median_ppltn AS baseline_median_ppltn,
     b.p25_ppltn AS baseline_p25_ppltn, b.p75_ppltn AS baseline_p75_ppltn,
     b.sample_count AS baseline_weeks, b.avg_level AS baseline_avg_level"""
@@ -187,11 +195,11 @@ class PlaceQueryRepository:
         today = now.astimezone(KST).date()
         with self.database.connection() as connection:
             return connection.execute(
-                f"""SELECT e.external_key, e.name, e.period_text, e.starts_on, e.ends_on,
-                           e.venue, e.lat, e.lng, e.is_free, e.url, e.thumbnail_url
+                f"""SELECT {EVENT_COLUMNS}
                    FROM crowd_now.places p
                    LEFT JOIN crowd_now.place_latest l ON l.place_id = p.id
                    JOIN crowd_now.events e ON {RECENT_EVENTS}
+                   {CULTURE_JOIN}
                    WHERE p.id = %s
                    ORDER BY CASE WHEN e.starts_on = %s THEN 0
                                  WHEN e.starts_on > %s THEN 1
@@ -203,12 +211,12 @@ class PlaceQueryRepository:
     def region_events(self, code: str, *, now: datetime) -> list[dict]:
         with self.database.connection() as connection:
             return connection.execute(
-                f"""SELECT e.external_key, e.name, e.period_text, e.starts_on, e.ends_on, e.venue,
-                           e.lat, e.lng, e.is_free, e.url, e.thumbnail_url, e.last_seen_at,
+                f"""SELECT {EVENT_COLUMNS}, e.last_seen_at,
                            p.id AS place_id, p.name AS place_name, p.lat AS place_lat, p.lng AS place_lng
                     FROM crowd_now.places p
                     LEFT JOIN crowd_now.place_latest l ON l.place_id = p.id
                     JOIN crowd_now.events e ON {RECENT_EVENTS}
+                    {CULTURE_JOIN}
                     WHERE p.region_code = %s AND p.enabled""",
                 (now - timedelta(hours=24), now.astimezone(KST).date(), code),
             ).fetchall()

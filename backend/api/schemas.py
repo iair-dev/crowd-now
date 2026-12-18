@@ -257,6 +257,10 @@ class EventItem(BaseModel):
     is_free: bool | None = None
     url: str | None = None
     thumbnail_url: str | None = None
+    # 서울시 문화행사 정보에서 보완한 값. 연결되지 않으면 비어 있다.
+    fee: str | None = None
+    hours: str | None = None
+    category: str | None = None
 
 
 class ExploreEvent(EventItem):
