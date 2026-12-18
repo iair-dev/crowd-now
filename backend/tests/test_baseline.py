@@ -27,9 +27,11 @@ def row(low, high, *, median=10_000, p25=9_500, p75=10_500, weeks=6):
 @pytest.mark.parametrize(
     ("low", "high", "expected"),
     [
-        (7_000, 8_000, "quieter"),  # 범위 위쪽도 평소의 80% 이하
+        (7_000, 7_900, "quieter"),  # 범위 위쪽도 평소의 80% 미만
+        (7_000, 8_000, "similar"),  # 범위가 한 칸 내려가 정확히 80%인 경우
         (7_500, 8_500, "similar"),  # 위쪽이 80%를 넘으면 한산으로 단정하지 않는다
-        (12_000, 13_000, "busier"),
+        (12_100, 13_000, "busier"),
+        (12_000, 13_000, "similar"),
         (11_500, 12_500, "similar"),
     ],
 )
@@ -40,6 +42,22 @@ def test_relative_uses_the_conservative_side_of_the_range(low, high, expected):
     assert result.median_ppltn == 10_000
     assert result.sample_count == 6
     assert result.avg_level == 2.25
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "median", "expected"),
+    [
+        (300, 800, 1_250, "similar"),  # 평소보다 450명 적을 뿐이다
+        (50, 100, 150, "similar"),
+        (500, 2_000, 4_000, "quieter"),
+        (2_000, 2_500, 1_600, "similar"),  # 평소보다 400명 많을 뿐이다
+        (2_000, 2_500, 1_400, "busier"),
+    ],
+)
+def test_small_places_need_a_real_difference(low, high, median, expected):
+    values = row(low, high, median=median, p25=median, p75=median)
+
+    assert baseline.compare(values, WEEKDAY, available=True).relative == expected
 
 
 @pytest.mark.parametrize(
