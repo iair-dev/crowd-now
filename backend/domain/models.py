@@ -70,3 +70,4 @@ class PlaceObservation:
     forecasts: list[Forecast] = field(default_factory=list)
     events: list[EventItem] = field(default_factory=list)
     raw: dict[str, Any] | None = None
+    events_available: bool = True

@@ -23,8 +23,9 @@ function hasPoint(item: { lat?: number | null; lng?: number | null }): boolean {
   return typeof item.lat === 'number' && typeof item.lng === 'number';
 }
 
-function parkingDetail(lot: NonNullable<PlaceDetail['parking']>['lots'][number]): string {
-  if (lot.realtime && lot.capacity != null && lot.occupied != null) {
+function parkingDetail(lot: NonNullable<PlaceDetail['parking']>['lots'][number], unavailable: boolean): string {
+  if (unavailable) return '주차 정보 갱신 지연';
+  if (lot.realtime && lot.capacity != null && lot.capacity >= 0 && lot.occupied != null && lot.occupied >= 0) {
     return `${Math.max(0, lot.capacity - lot.occupied)}면 여유 / ${lot.capacity}면`;
   }
   if (lot.capacity != null) {
@@ -49,7 +50,7 @@ export function facilitiesOf(detail: PlaceDetail | undefined, live?: LiveTransit
       key: `parking:${lot.code ?? lot.name}`,
       kind: 'parking',
       name: lot.name ?? '주차장',
-      detail: parkingDetail(lot),
+      detail: parkingDetail(lot, detail.detail_freshness?.status === 'unavailable'),
       lat: lot.lat!,
       lng: lot.lng!,
     });
@@ -64,7 +65,7 @@ export function facilitiesOf(detail: PlaceDetail | undefined, live?: LiveTransit
       detail:
         station.parked != null && station.racks != null
           ? `${station.parked}대 거치 / 거치대 ${station.racks}개`
-          : `${station.parked ?? 0}대 거치`,
+          : station.parked != null ? `${station.parked}대 거치` : '거치 정보 없음',
       lat: station.lat!,
       lng: station.lng!,
     });

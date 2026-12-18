@@ -11,7 +11,7 @@ import { categoryLabel } from '@/lib/crowd';
 const TABS: { kind: RankingKind; label: string; hint: string }[] = [
   { kind: 'least_crowded', label: '덜 붐비는 곳', hint: '지금 가장 여유로운 장소입니다.' },
   { kind: 'most_crowded', label: '붐비는 곳', hint: '지금 사람이 많은 장소입니다.' },
-  { kind: 'with_events', label: '행사가 있는 곳', hint: '진행 중인 문화행사가 있는 장소입니다.' },
+  { kind: 'with_events', label: '행사가 있는 곳', hint: '수집한 문화행사 정보가 있는 장소입니다. 행사별 일정을 확인해 주세요.' },
 ];
 
 export function RankingsView({ region }: { region: string }) {
@@ -73,7 +73,7 @@ export function RankingsView({ region }: { region: string }) {
                     <FreshnessBadge freshness={item.freshness} />
                   </span>
                 </span>
-                <CrowdPill level={item.crowd.level} size="sm" />
+                <CrowdPill level={item.freshness.status === 'unavailable' ? null : item.crowd.level} size="sm" />
               </button>
             </li>
           ))}

@@ -6,6 +6,7 @@ from datetime import datetime
 
 from backend.api.schemas import (
     CardSummary,
+    CrowdForecast,
     CrowdState,
     PlaceListResponse,
     PlaceSummary,
@@ -17,8 +18,21 @@ SORTS = ("least_crowded", "most_crowded", "name")
 STATUS_ORDER = {"fresh": 0, "stale": 1, "unavailable": 2}
 
 
-def to_summary(row: dict, now: datetime, intervals: tuple[int, int, int]) -> PlaceSummary:
+def to_summary(
+    row: dict,
+    now: datetime,
+    intervals: tuple[int, int, int],
+    full_intervals: tuple[int, int, int],
+) -> PlaceSummary:
     interval = freshness.interval_for(row["tier"], intervals)
+    detail = freshness.build(
+        row["detail_observed_at"],
+        row["detail_collected_at"],
+        now,
+        freshness.interval_for(row["tier"], full_intervals),
+    )
+    fields = ("temp", "sensible_temp", "pm10_level", "traffic_level", "parking_free")
+    summary = {field: row[field] for field in fields} if detail.status != "unavailable" else {}
     return PlaceSummary(
         id=row["id"],
         external_code=row["external_code"],
@@ -34,24 +48,38 @@ def to_summary(row: dict, now: datetime, intervals: tuple[int, int, int]) -> Pla
             ppltn_min=row["ppltn_min"],
             ppltn_max=row["ppltn_max"],
         ),
-        summary=CardSummary(**(row["summary"] or {})),
+        summary=CardSummary(
+            **summary,
+            event_count=row["event_count"],
+            events_confirmed=freshness.build(
+                row["events_collected_at"],
+                row["events_collected_at"],
+                now,
+                freshness.interval_for(row["tier"], full_intervals),
+            ).status
+            == "fresh",
+        ),
         freshness=freshness.build(row["observed_at"], row["collected_at"], now, interval),
+        detail_freshness=detail,
     )
 
 
-def sort_key(sort: str):
+def sort_key(sort: str, *, forecast: bool = False):
     """수집 대기·지연 장소는 정렬 방식과 무관하게 뒤로 보낸다."""
 
-    def least(item: PlaceSummary):
-        return (STATUS_ORDER[item.freshness.status], item.crowd.level or 99, item.name)
+    def key(item: PlaceSummary):
+        level = display_level(item, forecast)
+        status = (0 if level else 2) if forecast else STATUS_ORDER[item.freshness.status]
+        order = 0 if sort == "name" else (level or 0) * (-1 if sort == "most_crowded" else 1)
+        return (status, level is None, order, item.name)
 
-    def most(item: PlaceSummary):
-        return (STATUS_ORDER[item.freshness.status], -(item.crowd.level or 0), item.name)
+    return key
 
-    def by_name(item: PlaceSummary):
-        return (STATUS_ORDER[item.freshness.status], item.name)
 
-    return {"least_crowded": least, "most_crowded": most, "name": by_name}[sort]
+def display_level(item: PlaceSummary, forecast: bool) -> int | None:
+    if forecast:
+        return item.forecast.level if item.forecast else None
+    return item.crowd.level if item.freshness.status != "unavailable" else None
 
 
 def build_list(
@@ -60,18 +88,43 @@ def build_list(
     *,
     now: datetime,
     intervals: tuple[int, int, int],
+    full_intervals: tuple[int, int, int],
+    forecasts: list[dict],
+    forecast_at: datetime | None = None,
     crowd_levels: tuple[int, ...] = (),
     sort: str = "least_crowded",
 ) -> PlaceListResponse:
-    items = [to_summary(row, now, intervals) for row in rows]
+    points = [
+        row
+        for row in forecasts
+        if freshness.build(
+            row["observed_at"],
+            row["issued_at"],
+            now,
+            freshness.interval_for(row["tier"], intervals),
+        ).status
+        == "fresh"
+    ]
+    times = sorted({row["forecast_at"].astimezone(KST) for row in points})
+    following = forecast_at if forecast_at else (times[0] if times else None)
+    by_place = {
+        row["place_id"]: CrowdForecast(at=following, level=row["crowd_level"])
+        for row in points
+        if following is not None and row["forecast_at"] == following
+    }
+    items = [to_summary(row, now, intervals, full_intervals) for row in rows]
+    for item in items:
+        item.forecast = by_place.get(item.id)
     if crowd_levels:
-        items = [item for item in items if item.crowd.level in crowd_levels]
-    items.sort(key=sort_key(sort))
+        items = [item for item in items if display_level(item, forecast_at is not None) in crowd_levels]
+    items.sort(key=sort_key(sort, forecast=forecast_at is not None))
     return PlaceListResponse(
         region=region_code,
         generated_at=now.astimezone(KST),
         total=len(items),
         items=items,
+        forecast_at=following,
+        forecast_times=times,
     )
 
 

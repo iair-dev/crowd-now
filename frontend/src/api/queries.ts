@@ -39,9 +39,9 @@ export function useRegions() {
   });
 }
 
-export function usePlaces(region: string, filters: PlaceFilters) {
+export function usePlaces(region: string, filters: PlaceFilters, forecastAt: string | null) {
   return useQuery({
-    queryKey: ['places', region, filters],
+    queryKey: ['places', region, filters, forecastAt],
     queryFn: ({ signal }) =>
       apiGet<PlaceListResponse>(
         `/regions/${region}/places` +
@@ -50,12 +50,13 @@ export function usePlaces(region: string, filters: PlaceFilters) {
             crowd_level: filters.levels.join(','),
             sort: filters.sort,
             q: filters.q,
+            forecast_at: forecastAt,
           }),
         signal,
       ),
     refetchInterval: REFRESH_MS,
     staleTime: 30_000,
-    placeholderData: (previous) => previous,
+    placeholderData: (previous, query) => query?.queryKey[1] === region ? previous : undefined,
   });
 }
 

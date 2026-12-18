@@ -30,7 +30,7 @@ export function clockTime(iso?: string | null): string {
   return value.toLocaleTimeString('ko-KR', {
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
+    hourCycle: 'h23',
     timeZone: SEOUL,
   });
 }
@@ -39,6 +39,27 @@ export function hourLabel(iso?: string | null): string {
   if (!iso) return '';
   const value = new Date(iso);
   if (Number.isNaN(value.getTime())) return '';
-  const hour = value.toLocaleString('ko-KR', { hour: 'numeric', hour12: false, timeZone: SEOUL });
+  const hour = value.toLocaleString('ko-KR', { hour: 'numeric', hourCycle: 'h23', timeZone: SEOUL });
   return hour.replace(/[^0-9]/g, '') + '시';
+}
+
+export function seoulDate(value: Date | string): string {
+  return new Date(value).toLocaleDateString('sv-SE', { timeZone: SEOUL });
+}
+
+export function forecastTime(iso: string, now = new Date()): string {
+  return (seoulDate(iso) > seoulDate(now) ? '내일 ' : '') + hourLabel(iso);
+}
+
+export function parseForecastTime(value: string | null, now: Date): string | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
+    return null;
+  }
+  const instant = Date.parse(value);
+  if (!(instant > now.getTime() && instant <= now.getTime() + 12 * 3_600_000)) return null;
+  return new Date(instant).toISOString().replace('.000Z', 'Z');
+}
+
+export function findForecast<T extends { at: string }>(forecasts: T[], at: string | null): T | undefined {
+  return at ? forecasts.find((point) => Date.parse(point.at) === Date.parse(at)) : undefined;
 }

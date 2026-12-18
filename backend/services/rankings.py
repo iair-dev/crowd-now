@@ -15,16 +15,17 @@ def build_rankings(
     *,
     now: datetime,
     intervals: tuple[int, int, int],
+    full_intervals: tuple[int, int, int],
     limit: int = 10,
 ) -> RankingResponse:
-    items = [to_summary(row, now, intervals) for row in rows]
+    items = [to_summary(row, now, intervals, full_intervals) for row in rows]
     fresh = [item for item in items if item.freshness.status == "fresh" and item.crowd.level]
     if kind == "least_crowded":
         fresh.sort(key=lambda item: (item.crowd.level, item.name))
     elif kind == "most_crowded":
         fresh.sort(key=lambda item: (-item.crowd.level, item.name))
     else:
-        fresh = [item for item in fresh if item.summary.event_count]
+        fresh = [item for item in items if item.summary.event_count]
         fresh.sort(key=lambda item: (-item.summary.event_count, item.name))
     return RankingResponse(
         kind=kind,

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PlaceSummary } from '@/api/types';
-import { crowdToken } from '@/lib/crowd';
+import { markerCrowd } from '@/lib/crowd';
 import { FACILITY_TOKENS, type Facility } from './facilities';
 import type { KakaoLatLng, KakaoMap, KakaoMouseEvent, KakaoOverlay } from './useKakaoLoader';
 
@@ -32,10 +32,11 @@ interface Props {
   onFocusFacility?: (key: string | null) => void;
   /** 시트가 지도 아래쪽을 덮는 높이(px). 화면 맞춤과 이동에서 이만큼을 피한다. */
   bottomInset?: number;
+  forecast?: boolean;
 }
 
-function markerElement(place: PlaceSummary, selected: boolean): HTMLElement {
-  const token = crowdToken(place.crowd.level);
+function markerElement(place: PlaceSummary, selected: boolean, forecast: boolean): HTMLElement {
+  const token = markerCrowd(place, forecast);
   const button = document.createElement('button');
   button.type = 'button';
   button.title = `${place.name} · ${token.label}`;
@@ -50,7 +51,7 @@ function markerElement(place: PlaceSummary, selected: boolean): HTMLElement {
     'cursor:pointer',
     'padding:0',
     'box-shadow:0 1px 4px rgba(0,0,0,0.25)',
-    place.freshness.status === 'unavailable' ? 'opacity:0.45' : '',
+    !forecast && place.freshness.status === 'unavailable' ? 'opacity:0.45' : '',
   ].join(';');
   return button;
 }
@@ -111,6 +112,7 @@ export function KakaoMapView({
   focusedKey = null,
   onFocusFacility,
   bottomInset = 0,
+  forecast = false,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<KakaoMap | null>(null);
@@ -195,7 +197,7 @@ export function KakaoMapView({
     for (const place of shown) {
       seen.add(place.id);
       current.get(place.id)?.setMap(null);
-      const element = markerElement(place, place.id === selectedId);
+      const element = markerElement(place, place.id === selectedId, forecast);
       element.addEventListener('click', () => onSelect(place.id));
       const overlay = new maps.CustomOverlay({
         position: new maps.LatLng(place.lat, place.lng),
@@ -211,7 +213,7 @@ export function KakaoMapView({
         current.delete(id);
       }
     }
-  }, [shown, selectedId, onSelect, visible]);
+  }, [shown, selectedId, onSelect, visible, forecast]);
 
   useEffect(() => {
     const maps = window.kakao?.maps;

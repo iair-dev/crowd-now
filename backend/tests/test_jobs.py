@@ -11,7 +11,7 @@ class Cursor:
 
 class Connection:
     def __init__(self):
-        self.counts = iter((1000, 7, 3, 2))
+        self.counts = iter((1000, 7, 3, 0, 2))
         self.queries = []
 
     def execute(self, query, params):
@@ -41,5 +41,6 @@ def test_retention_runs_once_after_0430_kst_and_deletes_in_batches():
     assert jobs.run_due(before) is None
     assert jobs.run_due(due) == RetentionResult(1007, 3, 2)
     assert jobs.run_due(due) is None
-    assert len(database.value.queries) == 4
+    assert len(database.value.queries) == 5
+    assert "place_forecast_history" in database.value.queries[3][0]
     assert "full_snapshot_id" in database.value.queries[0][0]

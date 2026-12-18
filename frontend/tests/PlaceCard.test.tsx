@@ -33,14 +33,14 @@ function place(overrides: Partial<PlaceSummary> = {}): PlaceSummary {
 }
 
 describe('장소 카드', () => {
-  it('이름, 혼잡도, 인구 범위, 행사 수를 보여준다', () => {
-    render(<PlaceCard place={place()} selected={false} onSelect={() => {}} />);
+  it('이름과 관측 시각, 관측 단계와 예상 단계를 보여준다', () => {
+    render(<PlaceCard place={place({ forecast: { at: '2026-12-18T13:00:00+09:00', level: 4 } })}
+      selected={false} onSelect={() => {}} />);
 
     expect(screen.getByText('광화문·덕수궁')).toBeInTheDocument();
     expect(screen.getByText('보통')).toBeInTheDocument();
-    expect(screen.getByText('약 1.2만~1.4만명')).toBeInTheDocument();
-    expect(screen.getByText('행사 2')).toBeInTheDocument();
-    expect(screen.getByText('고궁·문화유산')).toBeInTheDocument();
+    expect(screen.getByText(/관측/)).toBeInTheDocument();
+    expect(screen.getByText('붐빔')).toBeInTheDocument();
   });
 
   it('수집 대기 장소는 혼잡도 대신 안내를 보여준다', () => {

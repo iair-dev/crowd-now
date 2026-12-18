@@ -1,7 +1,7 @@
 import type { PlaceSummary } from '@/api/types';
 import { CardSkeleton } from '@/components/Skeleton';
 import { EmptyState } from '@/components/EmptyState';
-import { PlaceCard } from './PlaceCard';
+import { PLACE_COLUMNS, PlaceCard } from './PlaceCard';
 
 interface Props {
   places: PlaceSummary[];
@@ -9,9 +9,11 @@ interface Props {
   onSelect: (id: number) => void;
   loading: boolean;
   onReset: () => void;
+  forecastLabel: string;
+  forecastMode: boolean;
 }
 
-export function PlaceList({ places, selectedId, onSelect, loading, onReset }: Props) {
+export function PlaceList({ places, selectedId, onSelect, loading, onReset, forecastLabel, forecastMode }: Props) {
   if (loading) {
     return (
       <div className="space-y-3">
@@ -39,15 +41,23 @@ export function PlaceList({ places, selectedId, onSelect, loading, onReset }: Pr
     );
   }
   return (
-    <ul className="space-y-3" aria-label="장소 목록">
-      {places.map((place) => (
-        <PlaceCard
-          key={place.id}
-          place={place}
-          selected={place.id === selectedId}
-          onSelect={onSelect}
-        />
-      ))}
-    </ul>
+    <div className="rounded-xl border border-line bg-surface-raised">
+      <div className={`${PLACE_COLUMNS} py-2 text-xs text-ink-muted`}>
+        <span>{places.length}곳</span>
+        <span className={`text-center ${forecastMode ? '' : 'font-semibold text-accent'}`}>관측</span>
+        <span className={`text-center ${forecastMode ? 'font-semibold text-accent' : ''}`}>{forecastLabel}</span>
+      </div>
+      <ul aria-label="장소 목록">
+        {places.map((place) => (
+          <PlaceCard
+            key={place.id}
+            place={place}
+            selected={place.id === selectedId}
+            onSelect={onSelect}
+            forecastMode={forecastMode}
+          />
+        ))}
+      </ul>
+    </div>
   );
 }

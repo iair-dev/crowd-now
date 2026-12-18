@@ -34,6 +34,12 @@ class CardSummary(BaseModel):
     traffic_level: int | None = None
     parking_free: int | None = None
     event_count: int = 0
+    events_confirmed: bool = False
+
+
+class CrowdForecast(BaseModel):
+    at: datetime
+    level: int
 
 
 class PlaceSummary(BaseModel):
@@ -48,6 +54,8 @@ class PlaceSummary(BaseModel):
     crowd: CrowdState
     summary: CardSummary
     freshness: Freshness
+    forecast: CrowdForecast | None = None
+    detail_freshness: Freshness | None = None
 
 
 class PlaceListResponse(BaseModel):
@@ -55,6 +63,8 @@ class PlaceListResponse(BaseModel):
     generated_at: datetime
     total: int
     items: list[PlaceSummary]
+    forecast_at: datetime | None = None
+    forecast_times: list[datetime] = []
 
 
 class Coordinates(BaseModel):
@@ -260,6 +270,7 @@ class PlaceDetail(BaseModel):
     events: list[EventItem] = []
     detail_freshness: Freshness | None = None
     attribution: str
+    events_freshness: Freshness | None = None
 
 
 class HistoryPoint(BaseModel):

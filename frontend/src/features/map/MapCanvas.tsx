@@ -16,6 +16,7 @@ interface Props {
   onFocusFacility?: (key: string | null) => void;
   /** 시트가 지도 아래쪽을 덮는 높이(px). 화면 맞춤과 이동에서 이만큼을 피한다. */
   bottomInset?: number;
+  forecast?: boolean;
 }
 
 /**
@@ -49,6 +50,8 @@ export function MapCanvas(props: Props) {
       places={props.places}
       selectedId={props.selectedId}
       onSelect={props.onSelect}
+      forecast={props.forecast}
+      bottomInset={props.bottomInset}
       reason={state === 'failed' ? 'load-failed' : 'no-key'}
     />
   );

@@ -128,11 +128,12 @@ def _weather_air(root: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str,
         return None, None
     hourly = []
     for point in _items(item.get("FCST24HOURS")):
+        chance = _number(point.get("RAIN_CHANCE"))
         hourly.append(
             {
                 "at": _iso_or_none(point.get("FCST_DT") or point.get("FCST_TIME")),
                 "temp": _number(point.get("TEMP")),
-                "precip_chance": _number(point.get("RAIN_CHANCE") or point.get("PRECPT_PROB")),
+                "precip_chance": chance if chance is not None else _number(point.get("PRECPT_PROB")),
                 "sky": _text(point.get("SKY_STTS")),
             }
         )
@@ -183,14 +184,20 @@ def _parking(root: dict[str, Any]) -> dict[str, Any] | None:
         )
     if not lots:
         return None
-    realtime_lots = [item for item in lots if item["realtime"]]
-    capacities = [item["capacity"] for item in realtime_lots if item["capacity"] is not None]
-    occupied = [item["occupied"] for item in realtime_lots if item["occupied"] is not None]
+    occupied_pairs = [
+        (item["capacity"], item["occupied"])
+        for item in lots
+        if item["realtime"]
+        and item["capacity"] is not None
+        and item["capacity"] >= 0
+        and item["occupied"] is not None
+        and item["occupied"] >= 0
+    ]
     return {
         "lots": lots,
-        "realtime_count": len(realtime_lots),
-        "total_capacity": sum(capacities),
-        "total_occupied": sum(occupied),
+        "realtime_count": len(occupied_pairs),
+        "total_capacity": sum(capacity for capacity, _ in occupied_pairs),
+        "total_occupied": sum(occupied for _, occupied in occupied_pairs),
     }
 
 
@@ -319,6 +326,7 @@ def map_response(
         raise SeoulMappingError("응답에 유효한 PPLTN_TIME이 없습니다")
     label = _text(population.get("AREA_CONGEST_LVL"))
     weather, air = _weather_air(root)
+    events = _events(root)
     return PlaceObservation(
         observed_at=observed_at,
         crowd_level=crowd_level(label),
@@ -335,6 +343,7 @@ def map_response(
         bike=_bike(root),
         commercial=_commercial(root),
         forecasts=_forecasts(population),
-        events=_events(root),
+        events=events,
         raw=payload if include_raw else None,
+        events_available=bool(events) or root.get("EVENT_STTS") == [],
     )

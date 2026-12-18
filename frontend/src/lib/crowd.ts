@@ -1,3 +1,5 @@
+import type { PlaceSummary } from '@/api/types';
+
 /** 혼잡도 4단계의 표시 규칙. 색·라벨·아이콘을 한 곳에서 정의한다. */
 
 export type CrowdLevel = 1 | 2 | 3 | 4;
@@ -73,6 +75,13 @@ export const UNKNOWN_CROWD: CrowdToken = {
 export function crowdToken(level: number | null | undefined): CrowdToken {
   if (level === 1 || level === 2 || level === 3 || level === 4) return TOKENS[level];
   return UNKNOWN_CROWD;
+}
+
+export function markerCrowd(place: PlaceSummary, forecast: boolean) {
+  if (forecast) {
+    return place.forecast ? crowdToken(place.forecast.level) : { ...UNKNOWN_CROWD, label: '예상 없음' };
+  }
+  return crowdToken(place.freshness.status === 'unavailable' ? null : place.crowd.level);
 }
 
 export const CATEGORIES: { value: string; label: string }[] = [

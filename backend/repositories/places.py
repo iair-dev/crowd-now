@@ -1,7 +1,14 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from backend.db import Database
+from backend.domain.time import KST
 from backend.scheduling.planner import CollectionTask, PlaceSchedule, next_due_times
+
+RECENT_EVENTS = """
+    e.place_id = p.id
+    AND e.last_seen_at >= GREATEST(l.events_collected_at, %s)
+    AND (e.ends_on IS NULL OR e.ends_on >= %s)
+"""
 
 
 class PlaceScheduleRepository:
@@ -61,7 +68,7 @@ class PlaceScheduleRepository:
 
 
 class PlaceQueryRepository:
-    """화면 조회용 읽기 전용 접근. 목록·지도·랭킹은 place_latest 조인 한 번으로 끝낸다."""
+    """화면 조회용 읽기 전용 접근."""
 
     def __init__(self, database: Database):
         self.database = database
@@ -72,9 +79,10 @@ class PlaceQueryRepository:
         *,
         categories: tuple[str, ...] = (),
         query: str = "",
+        now: datetime,
     ) -> list[dict]:
         conditions = ["p.region_code = %s", "p.enabled"]
-        params: list[object] = [region_code]
+        params: list[object] = [now - timedelta(hours=24), now.astimezone(KST).date(), region_code]
         if categories:
             conditions.append("p.category = ANY(%s)")
             params.append(list(categories))
@@ -86,9 +94,25 @@ class PlaceQueryRepository:
                 f"""SELECT p.id, p.external_code, p.name, p.name_en, p.category,
                            p.lat, p.lng, p.tier,
                            l.observed_at, l.collected_at, l.crowd_level, l.crowd_label,
-                           l.ppltn_min, l.ppltn_max, l.summary
+                           l.ppltn_min, l.ppltn_max, l.events_collected_at,
+                           f.observed_at AS detail_observed_at,
+                           f.collected_at AS detail_collected_at,
+                           f.weather->'temp' AS temp,
+                           f.weather->'sensible_temp' AS sensible_temp,
+                           f.air->'pm10_level' AS pm10_level,
+                           f.traffic->'level' AS traffic_level,
+                           parking.free AS parking_free,
+                           (SELECT count(*) FROM crowd_now.events e
+                            WHERE {RECENT_EVENTS}) AS event_count
                     FROM crowd_now.places p
                     LEFT JOIN crowd_now.place_latest l ON l.place_id = p.id
+                    LEFT JOIN crowd_now.place_snapshots f ON f.id = l.full_snapshot_id
+                    LEFT JOIN LATERAL (
+                        SELECT sum(GREATEST(0, lot.capacity - lot.occupied)) AS free
+                        FROM jsonb_to_recordset(f.parking->'lots')
+                             AS lot(realtime boolean, capacity int, occupied int)
+                        WHERE lot.realtime AND lot.capacity >= 0 AND lot.occupied >= 0
+                    ) parking ON true
                     WHERE {" AND ".join(conditions)}
                     ORDER BY p.tier, p.name""",
                 tuple(params),
@@ -102,7 +126,7 @@ class PlaceQueryRepository:
                           p.category, p.lat, p.lng, p.tier,
                           r.attribution, r.capabilities,
                           l.observed_at, l.collected_at, l.crowd_level, l.crowd_label,
-                          l.ppltn_min, l.ppltn_max,
+                          l.ppltn_min, l.ppltn_max, l.events_collected_at,
                           s.crowd_message, s.demographics,
                           f.observed_at AS detail_observed_at,
                           f.collected_at AS detail_collected_at,
@@ -116,25 +140,45 @@ class PlaceQueryRepository:
                 (place_id,),
             ).fetchone()
 
-    def forecasts(self, place_id: int) -> list[dict]:
+    def region_forecasts(self, code: str, now: datetime) -> list[dict]:
         with self.database.connection() as connection:
             return connection.execute(
-                """SELECT forecast_at, crowd_level, crowd_label, ppltn_min, ppltn_max
-                   FROM crowd_now.place_forecasts
-                   WHERE place_id = %s
-                   ORDER BY forecast_at""",
-                (place_id,),
+                """SELECT f.place_id, f.forecast_at, f.crowd_level, f.issued_at,
+                          p.tier, l.observed_at
+                   FROM crowd_now.place_forecasts f
+                   JOIN crowd_now.places p ON p.id = f.place_id
+                   JOIN crowd_now.place_latest l ON l.place_id = f.place_id
+                   WHERE p.region_code = %s AND p.enabled
+                     AND f.forecast_at > %s AND f.forecast_at <= %s
+                     AND f.crowd_level BETWEEN 1 AND 4""",
+                (code, now, now + timedelta(hours=12)),
             ).fetchall()
 
-    def events(self, place_id: int, *, seen_after: datetime) -> list[dict]:
+    def forecasts(self, place_id: int, *, now: datetime) -> list[dict]:
         with self.database.connection() as connection:
             return connection.execute(
-                """SELECT name, period_text, starts_on, ends_on, venue, lat, lng,
-                          is_free, url, thumbnail_url
-                   FROM crowd_now.events
-                   WHERE place_id = %s AND last_seen_at >= %s
-                   ORDER BY coalesce(starts_on, current_date), name""",
-                (place_id, seen_after),
+                """SELECT forecast_at, crowd_level, crowd_label, ppltn_min, ppltn_max, issued_at
+                   FROM crowd_now.place_forecasts
+                   WHERE place_id = %s AND forecast_at > %s AND forecast_at <= %s
+                   ORDER BY forecast_at""",
+                (place_id, now, now + timedelta(hours=12)),
+            ).fetchall()
+
+    def events(self, place_id: int, *, now: datetime) -> list[dict]:
+        today = now.astimezone(KST).date()
+        with self.database.connection() as connection:
+            return connection.execute(
+                f"""SELECT e.name, e.period_text, e.starts_on, e.ends_on, e.venue, e.lat, e.lng,
+                           e.is_free, e.url, e.thumbnail_url
+                   FROM crowd_now.places p
+                   LEFT JOIN crowd_now.place_latest l ON l.place_id = p.id
+                   JOIN crowd_now.events e ON {RECENT_EVENTS}
+                   WHERE p.id = %s
+                   ORDER BY CASE WHEN e.starts_on = %s THEN 0
+                                 WHEN e.starts_on > %s THEN 1
+                                 WHEN e.starts_on IS NOT NULL THEN 2 ELSE 3 END,
+                            e.starts_on, e.name""",
+                (now - timedelta(hours=24), today, place_id, today, today),
             ).fetchall()
 
     def history(

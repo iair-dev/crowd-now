@@ -9,7 +9,7 @@ from backend.api.deps import cached, database_of, metro_of, no_store, now, setti
 from backend.api.errors import ApiError
 from backend.api.schemas import HistoryResponse, LiveTransit, PlaceDetail
 from backend.repositories.places import PlaceQueryRepository
-from backend.services.detail import EVENT_WINDOW, build_detail, build_history
+from backend.services.detail import build_detail, build_history
 from backend.services.transit import live_transit
 
 router = APIRouter(tags=["places"])
@@ -25,10 +25,11 @@ def get_place(request: Request, place_id: int) -> Response:
     moment = now()
     payload = build_detail(
         row,
-        repository.forecasts(place_id),
-        repository.events(place_id, seen_after=moment - EVENT_WINDOW),
+        repository.forecasts(place_id, now=moment),
+        repository.events(place_id, now=moment),
         now=moment,
         intervals=settings_of(request).seoul_light_interval_min,
+        full_intervals=settings_of(request).seoul_full_interval_min,
     )
     return cached(request, payload)
 

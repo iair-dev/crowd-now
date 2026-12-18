@@ -267,6 +267,11 @@ export interface components {
              * @default 0
              */
             event_count: number;
+            /**
+             * Events Confirmed
+             * @default false
+             */
+            events_confirmed: boolean;
         };
         /** CollectRequest */
         CollectRequest: {
@@ -314,6 +319,16 @@ export interface components {
             lat: number;
             /** Lng */
             lng: number;
+        };
+        /** CrowdForecast */
+        CrowdForecast: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Level */
+            level: number;
         };
         /** CrowdState */
         CrowdState: {
@@ -574,6 +589,7 @@ export interface components {
             detail_freshness?: components["schemas"]["Freshness"] | null;
             /** Attribution */
             attribution: string;
+            events_freshness?: components["schemas"]["Freshness"] | null;
         };
         /** PlaceIdentity */
         PlaceIdentity: {
@@ -609,6 +625,13 @@ export interface components {
             total: number;
             /** Items */
             items: components["schemas"]["PlaceSummary"][];
+            /** Forecast At */
+            forecast_at?: string | null;
+            /**
+             * Forecast Times
+             * @default []
+             */
+            forecast_times: string[];
         };
         /** PlaceSummary */
         PlaceSummary: {
@@ -631,6 +654,8 @@ export interface components {
             crowd: components["schemas"]["CrowdState"];
             summary: components["schemas"]["CardSummary"];
             freshness: components["schemas"]["Freshness"];
+            forecast?: components["schemas"]["CrowdForecast"] | null;
+            detail_freshness?: components["schemas"]["Freshness"] | null;
         };
         /** ProviderHealth */
         ProviderHealth: {
@@ -880,6 +905,7 @@ export interface operations {
                 crowd_level?: string | null;
                 sort?: string;
                 q?: string;
+                forecast_at?: string | null;
             };
             header?: never;
             path: {

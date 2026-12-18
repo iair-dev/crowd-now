@@ -82,6 +82,7 @@ TEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/crowd_now_test uv ru
 
 Collector는 같은 관측시각의 중복 스냅샷을 만들지 않고 최신 수집 확인 시각만 갱신합니다. 매일 04:30 KST에
 최신값이 참조하지 않는 90일 이전 스냅샷, 60일 이전 행사, 30일 이전 실행 이력을 배치 삭제합니다.
+정확도 검증을 위한 혼잡도 예보 이력은 21일간 보관합니다.
 HTTP 예외의 URL에 포함된 서울시 인증키는 저장·로그 전에 `***`로 마스킹됩니다.
 
 ## k3s 배포 (production)
@@ -190,6 +191,7 @@ docker compose logs -f collector
 | [05-project-structure.md](docs/05-project-structure.md) | 저장소·모듈 구조, 툴링, 환경변수, 개발 워크플로 |
 | [06-data-sources.md](docs/06-data-sources.md) | 서울시 실시간 도시데이터 상세, 확장 후보 데이터 소스 평가 |
 | [07-implementation-plan.md](docs/07-implementation-plan.md) | 다음 세션부터 진행할 단계별 구현 계획과 완료 기준 |
+| [10-product-decision.md](docs/10-product-decision.md) | 서울 서비스 개편 최종안 · 도착 시각별 비교, 행사 탐색, 출시 범위와 검증 기준 |
 
 ## 기술 스택 (요약)
 

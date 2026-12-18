@@ -5,6 +5,7 @@ import type { PlaceFilters } from '@/api/queries';
 import { facilitiesOf } from '@/features/map/facilities';
 import { MapCanvas } from '@/features/map/MapCanvas';
 import { FilterBar } from '@/features/places/FilterBar';
+import { ForecastPicker } from '@/features/places/ForecastPicker';
 import { PlaceList } from '@/features/places/PlaceList';
 import { PlaceDetailPanel } from '@/features/detail/PlaceDetailPanel';
 import { PlaceSheetHeader } from '@/features/detail/PlaceSheetHeader';
@@ -12,6 +13,9 @@ import { BottomSheet, sheetHeight, useViewportHeight, type Snap } from '@/compon
 import { EmptyState } from '@/components/EmptyState';
 import { DESKTOP_QUERY, useMediaQuery } from '@/lib/media';
 import { DEFAULT_FILTERS, parseFilters, writeFilters } from '@/lib/url-state';
+import { forecastTime, parseForecastTime } from '@/lib/time';
+import { CROWD_LEVELS } from '@/lib/crowd';
+import { CrowdPill } from '@/components/CrowdPill';
 
 const SEOUL = { lat: 37.5665, lng: 126.978 };
 
@@ -22,6 +26,8 @@ export function HomePage() {
   // 모바일에서 시트가 지도를 얼마나 덮을지. 데스크톱에서는 쓰이지 않는다.
   const [snap, setSnap] = useState<Snap>('half');
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  const [now, setNow] = useState(() => new Date());
+  const [timeNotice, setTimeNotice] = useState(false);
 
   const filters = parseFilters(params);
   const selectedId = placeId ? Number(placeId) : null;
@@ -29,7 +35,31 @@ export function HomePage() {
   const { data: regions } = useRegions();
   const region = regions?.items[0];
   const regionCode = region?.code ?? 'seoul';
-  const { data, isLoading, error } = usePlaces(regionCode, filters);
+  const requestedTime = params.get('at');
+  const forecastAt = parseForecastTime(requestedTime, now);
+  const { data, isLoading, isPlaceholderData, error } = usePlaces(regionCode, filters, forecastAt);
+  const times = (data?.forecast_times ?? []).flatMap((at) => parseForecastTime(at, now) ?? []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 5_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (requestedTime === null || forecastAt !== null) return;
+    const next = new URLSearchParams(params);
+    next.delete('at');
+    setTimeNotice(true);
+    setParams(next, { replace: true });
+  }, [requestedTime, forecastAt, params, setParams]);
+
+  const chooseTime = (at: string | null) => {
+    const next = new URLSearchParams(params);
+    if (at) next.set('at', at);
+    else next.delete('at');
+    setTimeNotice(false);
+    setParams(next);
+  };
 
   const updateFilters = useCallback(
     (next: PlaceFilters) => setParams(writeFilters(params, next), { replace: true }),
@@ -81,8 +111,10 @@ export function HomePage() {
     setSnap('peek');
   }, []);
 
-  const places = data?.items ?? [];
-  const total = data?.total ?? 0;
+  const places = isPlaceholderData ? [] : (data?.items ?? []);
+  const displayedTime = forecastAt ?? (isPlaceholderData ? null : data?.forecast_at ?? null);
+  const forecastLabel = displayedTime ? `${forecastTime(displayedTime, now)} 예상` : '예상';
+  const timeLabel = forecastAt ? forecastLabel : '최근 관측';
 
   // 모바일에서는 시트가 지도 아래쪽을 덮는다. 그만큼을 빼고 화면을 맞춰야
   // 마커가 시트 뒤로 숨지 않는다.
@@ -113,7 +145,17 @@ export function HomePage() {
           focusedKey={focusedKey}
           onFocusFacility={focusFacility}
           bottomInset={bottomInset}
+          forecast={forecastAt !== null}
         />
+        <div
+          className="pointer-events-none absolute inset-x-2 z-10 mx-auto flex w-fit flex-wrap items-center justify-center gap-1 rounded-xl border border-line bg-surface/95 px-1.5 py-1 shadow-sm"
+          style={{ bottom: bottomInset + 8 }}
+          aria-label={`지도 범례 · ${timeLabel}`}
+        >
+          <span className="px-1 text-xs font-semibold">{timeLabel}</span>
+          {CROWD_LEVELS.map((level) => <CrowdPill key={level} level={level} size="sm" showIcon={false} />)}
+          {forecastAt && <span className="rounded-full bg-crowd-none/15 px-2 py-0.5 text-xs text-ink-muted">예상 없음</span>}
+        </div>
       </div>
 
       <div className="md:sticky md:top-20 md:max-h-[calc(100vh-13rem)] md:overflow-y-auto">
@@ -124,15 +166,9 @@ export function HomePage() {
           label={selectedId != null ? '장소 상세' : undefined}
           header={
             selectedId != null ? (
-              <PlaceSheetHeader detail={detail.data} onClose={closeDetail} />
-            ) : (
-              <div className="flex items-baseline justify-between gap-2 md:hidden">
-                <h2 className="text-sm font-semibold">
-                  {region?.name ?? '서울'} {total}곳
-                </h2>
-                <span className="text-xs text-ink-muted">끌어올려 목록 보기</span>
-              </div>
-            )
+              <PlaceSheetHeader detail={detail.data} forecastAt={forecastAt} timeLabel={timeLabel}
+                onClose={closeDetail} />
+            ) : null
           }
         >
           {selectedId != null ? (
@@ -140,16 +176,22 @@ export function HomePage() {
               placeId={selectedId}
               focusedKey={focusedKey}
               onFocusFacility={focusFacility}
+              forecastAt={forecastAt}
+              now={now}
             />
           ) : (
-            <div className="space-y-4 p-4 md:p-0">
-              <FilterBar filters={filters} onChange={updateFilters} total={total} />
+            <div className="space-y-2 px-3 pb-2 md:p-0">
+              <FilterBar filters={filters} onChange={updateFilters} timeLabel={timeLabel} />
+              <ForecastPicker times={times} selected={forecastAt} now={now} onChange={chooseTime} />
+              {timeNotice && <p role="status" className="text-xs text-ink-muted">선택할 수 없는 시각입니다. 최근 관측으로 돌아왔어요.</p>}
               <PlaceList
                 places={places}
                 selectedId={selectedId}
                 onSelect={selectFromList}
-                loading={isLoading && places.length === 0}
+                loading={isLoading || isPlaceholderData}
                 onReset={() => updateFilters(DEFAULT_FILTERS)}
+                forecastMode={forecastAt !== null}
+                forecastLabel={forecastLabel}
               />
               {/* 모바일에서는 푸터가 시트에 가려 닿지 않는다. 출처는 여기서 밝힌다. */}
               <p className="pb-2 text-center text-xs text-ink-muted md:hidden">

@@ -1,54 +1,38 @@
 import type { PlaceSummary } from '@/api/types';
 import { CrowdPill } from '@/components/CrowdPill';
-import { FreshnessBadge } from '@/components/FreshnessBadge';
-import { categoryLabel, formatPopulation } from '@/lib/crowd';
+import { clockTime } from '@/lib/time';
 
 interface Props {
   place: PlaceSummary;
   selected: boolean;
+  forecastMode?: boolean;
   onSelect: (id: number) => void;
 }
 
-export function PlaceCard({ place, selected, onSelect }: Props) {
-  const population = formatPopulation(place.crowd.ppltn_min, place.crowd.ppltn_max);
-  const waiting = place.freshness.status === 'unavailable';
-  const facts: string[] = [];
-  if (place.summary.sensible_temp != null) facts.push(`체감 ${Math.round(place.summary.sensible_temp)}°`);
-  else if (place.summary.temp != null) facts.push(`${Math.round(place.summary.temp)}°`);
-  if (place.summary.pm10_level) facts.push(`미세먼지 ${place.summary.pm10_level}`);
-  if (place.summary.parking_free != null) facts.push(`주차 ${place.summary.parking_free}면`);
+export const PLACE_COLUMNS = 'grid grid-cols-[minmax(0,1.6fr)_minmax(4rem,1fr)_minmax(4rem,1fr)] items-center gap-1.5 px-2.5';
+
+export function PlaceCard({ place, selected, forecastMode = false, onSelect }: Props) {
+  const unavailable = place.freshness.status === 'unavailable';
+  const observed = place.freshness.observed_at;
+  const observedLabel = unavailable ? (observed ? '관측 갱신 대기' : '수집 대기')
+    : `${clockTime(observed)} 관측${place.freshness.status === 'stale' ? ' · 지연' : ''}`;
+  const highlighted = 'rounded-lg bg-surface-sunken px-0.5 py-1';
 
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onSelect(place.id)}
-        aria-pressed={selected}
-        className={`w-full rounded-xl border p-4 text-left transition-colors ${
-          selected ? 'border-accent bg-surface-raised' : 'border-line bg-surface-raised hover:border-accent/50'
-        } ${waiting ? 'opacity-60' : ''}`}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="truncate font-semibold">{place.name}</p>
-            <p className="mt-0.5 text-xs text-ink-muted">{categoryLabel(place.category)}</p>
-          </div>
-          <CrowdPill level={waiting ? null : place.crowd.level} size="sm" />
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
-          {population && !waiting && <span>{population}</span>}
-          {facts.map((fact) => (
-            <span key={fact}>{fact}</span>
-          ))}
-          {place.summary.event_count > 0 && (
-            <span className="rounded-full bg-accent/10 px-2 py-0.5 text-xs text-accent">
-              행사 {place.summary.event_count}
-            </span>
-          )}
-        </div>
-        <div className="mt-2">
-          <FreshnessBadge freshness={place.freshness} />
-        </div>
+    <li className="border-t border-line">
+      <button type="button" onClick={() => onSelect(place.id)} aria-pressed={selected}
+        className={`${PLACE_COLUMNS} w-full min-h-16 py-1.5 text-left transition-colors hover:bg-surface-sunken/60 ${selected ? 'bg-surface-sunken' : ''}`}>
+        <span className="min-w-0">
+          <span className="block wrap-anywhere text-sm leading-tight font-semibold">{place.name}</span>
+          <span className="mt-1 block text-xs text-ink-muted tabular-nums">{observedLabel}</span>
+        </span>
+        <span className={`text-center ${forecastMode ? '' : highlighted}`}>
+          <CrowdPill level={unavailable ? null : place.crowd.level} size="sm" showIcon={false} />
+        </span>
+        <span className={`text-center ${forecastMode ? highlighted : ''}`}>
+          {place.forecast ? <CrowdPill level={place.forecast.level} size="sm" showIcon={false} />
+            : <span className="text-xs text-ink-muted">예상 없음</span>}
+        </span>
       </button>
     </li>
   );

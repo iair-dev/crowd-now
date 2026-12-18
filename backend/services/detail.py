@@ -1,6 +1,6 @@
 """상세 화면 조립. 최신 요약 + 마지막 full 스냅샷 본문 + 예측 + 행사."""
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from backend.api.schemas import (
     AirBlock,
@@ -21,8 +21,6 @@ from backend.api.schemas import (
 from backend.domain.time import KST
 from backend.services import freshness
 
-EVENT_WINDOW = timedelta(hours=24)
-
 
 def _block(model, value):
     return model(**value) if value else None
@@ -35,11 +33,18 @@ def build_detail(
     *,
     now: datetime,
     intervals: tuple[int, int, int],
+    full_intervals: tuple[int, int, int],
 ) -> PlaceDetail:
     interval = freshness.interval_for(row["tier"], intervals)
+    full_interval = freshness.interval_for(row["tier"], full_intervals)
     capabilities = set(row.get("capabilities") or [])
     detail_freshness = (
-        freshness.build(row["detail_observed_at"], row["detail_collected_at"], now, interval)
+        freshness.build(
+            row["detail_observed_at"],
+            row["detail_collected_at"],
+            now,
+            full_interval,
+        )
         if row["detail_observed_at"]
         else None
     )
@@ -73,6 +78,7 @@ def build_detail(
                 ppltn_max=item["ppltn_max"],
             )
             for item in forecasts
+            if freshness.build(row["observed_at"], item["issued_at"], now, interval).status == "fresh"
         ],
         baseline=None,
         weather=_block(WeatherBlock, row["weather"]) if "weather" in capabilities else None,
@@ -82,6 +88,11 @@ def build_detail(
         transit=_block(TransitBlock, row["transit"]) if "transit" in capabilities else None,
         bike=_block(BikeBlock, row["bike"]) if "bike" in capabilities else None,
         events=[EventItem(**item) for item in events] if "events" in capabilities else [],
+        events_freshness=(
+            freshness.build(row["events_collected_at"], row["events_collected_at"], now, full_interval)
+            if row["events_collected_at"]
+            else None
+        ),
         detail_freshness=detail_freshness,
         attribution=row["attribution"],
     )

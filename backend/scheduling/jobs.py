@@ -61,6 +61,10 @@ class MaintenanceJobs:
                 "DELETE FROM crowd_now.events WHERE last_seen_at < %s",
                 (now - timedelta(days=60),),
             ).rowcount
+            connection.execute(
+                "DELETE FROM crowd_now.place_forecast_history WHERE collected_at < %s",
+                (now - timedelta(days=21),),
+            )
             collect_runs = connection.execute(
                 "DELETE FROM crowd_now.collect_runs WHERE started_at < %s",
                 (now - timedelta(days=30),),

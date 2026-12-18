@@ -220,6 +220,7 @@ describe('홈 화면', () => {
     renderApp();
     await screen.findByText('광화문·덕수궁');
 
+    await user.click(screen.getByRole('button', { name: '필터' }));
     const filters = screen.getByRole('group', { name: '혼잡도 필터' });
     await user.click(within(filters).getByRole('button', { name: '붐빔' }));
 

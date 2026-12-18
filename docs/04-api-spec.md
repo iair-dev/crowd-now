@@ -76,15 +76,21 @@
 | `crowd_level` | `1,2` | 전체 |
 | `sort` | `least_crowded` / `most_crowded` / `name` | `least_crowded` |
 | `q` | 장소명 부분 일치 | |
+| `forecast_at` | 현재 이후 12시간 이내의 ISO 8601 시각. 시간대 오프셋 포함 | 최근 관측 기준 |
 
-`unavailable` 장소는 정렬과 무관하게 뒤로 보낸다.
+`forecast_at`을 지정하면 혼잡도 필터와 정렬에 해당 시각의 예상을 사용한다. 예보가 없는 장소는 혼잡도 필터에서 제외하며, 필터가 없으면 마지막에 배치한다. `crowd`에는 항상 관측값을 담고 `forecast`에 예상 단계와 시각을 담는다. 기본 응답의 예상 시각은 지역의 첫 유효한 미래 예보다. 응답의 `forecast_times`는 장소 검색과 필터에 관계없이 지역에서 고를 수 있는 시각을 제공한다.
+
+`summary`의 날씨·주차 등은 마지막 전체 수집에서 읽고 `detail_freshness`로 갱신 상태를 확인한다. `events_confirmed`는 행사 목록을 최근 전체 수집에서 확인했는지를 나타낸다.
 ```json
 {
   "region": "seoul", "generated_at": "2026-09-20T14:07:00+09:00", "total": 120,
+  "forecast_at": "2026-09-20T15:00:00+09:00",
+  "forecast_times": ["2026-09-20T15:00:00+09:00"],
   "items": [
     { "id": 14, "external_code": "POI014", "name": "홍대 관광특구", "category": "tourist_zone",
       "lat": 37.5563, "lng": 126.9236, "tier": 1,
       "crowd": { "level": 3, "label": "약간 붐빔", "ppltn_min": 24000, "ppltn_max": 26000 },
+      "forecast": { "at": "2026-09-20T15:00:00+09:00", "level": 4 },
       "summary": { "temp": 27.3, "sensible_temp": 29.1, "pm10_level": "좋음", "traffic_level": 2,
                    "parking_free": 118, "event_count": 2 },
       "freshness": { "observed_at": "...", "collected_at": "...", "age_seconds": 187, "status": "fresh" } }

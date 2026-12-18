@@ -1,7 +1,10 @@
 """지역 목록과 지역별 장소 목록."""
 
+from datetime import timedelta
+
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import Response
+from pydantic import AwareDatetime
 
 from backend.api.deps import cached, database_of, now, settings_of
 from backend.api.errors import ApiError
@@ -12,6 +15,7 @@ from backend.api.schemas import (
     RegionListResponse,
     RegionSummary,
 )
+from backend.domain.time import KST
 from backend.repositories.places import PlaceQueryRepository
 from backend.repositories.regions import RegionRepository
 from backend.services import freshness as freshness_service
@@ -48,9 +52,7 @@ def list_regions(request: Request) -> Response:
             capabilities=row["capabilities"] or [],
             attribution=row["attribution"],
             place_count=row["place_count"],
-            freshness=freshness_service.build(
-                row["latest_observed_at"], row["latest_collected_at"], moment
-            ),
+            freshness=freshness_service.build(row["latest_observed_at"], row["latest_collected_at"], moment),
         )
         for row in rows
     ]
@@ -65,20 +67,33 @@ def list_places(
     crowd_level: str | None = None,
     sort: str = "least_crowded",
     q: str = Query(default="", max_length=60),
+    forecast_at: AwareDatetime | None = None,
 ) -> Response:
     if sort not in SORTS:
         raise ApiError("invalid_parameter", f"sort는 {', '.join(SORTS)} 중 하나입니다.")
     database = database_of(request)
     if RegionRepository(database).get(code) is None:
         raise ApiError("not_found", "지역을 찾을 수 없습니다.")
-    rows = PlaceQueryRepository(database).list_with_latest(
-        code, categories=_split(category), query=q.strip()
+    moment = now()
+    if forecast_at is not None:
+        forecast_at = forecast_at.astimezone(KST)
+        if not moment < forecast_at <= moment + timedelta(hours=12):
+            raise ApiError("invalid_parameter", "현재부터 12시간 이내의 예상 시각을 선택해 주세요.")
+    repository = PlaceQueryRepository(database)
+    rows = repository.list_with_latest(
+        code,
+        categories=_split(category),
+        query=q.strip(),
+        now=moment,
     )
     payload = build_list(
         code,
         rows,
-        now=now(),
+        now=moment,
         intervals=settings_of(request).seoul_light_interval_min,
+        full_intervals=settings_of(request).seoul_full_interval_min,
+        forecasts=repository.region_forecasts(code, moment),
+        forecast_at=forecast_at,
         crowd_levels=_levels(crowd_level),
         sort=sort,
     )
@@ -98,12 +113,14 @@ def rankings(
     database = database_of(request)
     if RegionRepository(database).get(code) is None:
         raise ApiError("not_found", "지역을 찾을 수 없습니다.")
-    rows = PlaceQueryRepository(database).list_with_latest(code, categories=_split(category))
+    moment = now()
+    rows = PlaceQueryRepository(database).list_with_latest(code, categories=_split(category), now=moment)
     payload = build_rankings(
         kind,
         rows,
-        now=now(),
+        now=moment,
         intervals=settings_of(request).seoul_light_interval_min,
+        full_intervals=settings_of(request).seoul_full_interval_min,
         limit=limit,
     )
     return cached(request, payload)

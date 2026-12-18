@@ -46,6 +46,11 @@ class SnapshotRepository:
         collected_at = collected_at or datetime.now(UTC)
         with self.database.connection() as connection:
             with connection.transaction():
+                # Separate light and full requests may finish in either order.
+                connection.execute(
+                    "SELECT id FROM crowd_now.places WHERE id = %s FOR NO KEY UPDATE",
+                    (place_id,),
+                )
                 row = connection.execute(
                     """INSERT INTO crowd_now.place_snapshots (
                          place_id, observed_at, collected_at, kind, crowd_level, crowd_label,
@@ -96,12 +101,28 @@ class SnapshotRepository:
                 else:
                     connection.execute(
                         """UPDATE crowd_now.place_latest
-                           SET collected_at = %s, updated_at = now()
+                           SET collected_at = GREATEST(collected_at, %s), updated_at = now()
                            WHERE place_id = %s AND observed_at = %s""",
                         (collected_at, place_id, observation.observed_at),
                     )
-                self._replace_forecasts(connection, place_id, observation, collected_at)
-                self._upsert_events(connection, place_id, observation, collected_at)
+                latest = connection.execute(
+                    """SELECT l.observed_at, l.collected_at,
+                              f.observed_at AS full_observed_at, f.collected_at AS full_collected_at
+                       FROM crowd_now.place_latest l
+                       LEFT JOIN crowd_now.place_snapshots f ON f.id = l.full_snapshot_id
+                       WHERE l.place_id = %s""",
+                    (place_id,),
+                ).fetchone()
+                self._record_forecasts(connection, place_id, observation, collected_at)
+                if (observation.observed_at, collected_at) >= (latest["observed_at"], latest["collected_at"]):
+                    self._replace_forecasts(connection, place_id, observation, collected_at)
+                if kind == "full" and (
+                    latest["full_observed_at"] is None
+                    or (observation.observed_at, collected_at)
+                    > (latest["full_observed_at"], latest["full_collected_at"])
+                    or (inserted and observation.observed_at == latest["full_observed_at"])
+                ):
+                    self._update_full(connection, place_id, snapshot_id, observation, collected_at)
         return SaveResult(snapshot_id=snapshot_id, inserted=inserted)
 
     def save_task(self, task: CollectionTask, observation: PlaceObservation) -> SaveResult:
@@ -133,8 +154,11 @@ class SnapshotRepository:
                             OR current.snapshot_id IS DISTINCT FROM current.full_snapshot_id))
                    THEN EXCLUDED.snapshot_id ELSE current.snapshot_id END,
                  observed_at = GREATEST(EXCLUDED.observed_at, current.observed_at),
-                 collected_at = CASE WHEN EXCLUDED.observed_at >= current.observed_at
-                   THEN EXCLUDED.collected_at ELSE current.collected_at END,
+                 collected_at = CASE WHEN EXCLUDED.observed_at > current.observed_at
+                   THEN EXCLUDED.collected_at
+                   WHEN EXCLUDED.observed_at = current.observed_at
+                   THEN GREATEST(EXCLUDED.collected_at, current.collected_at)
+                   ELSE current.collected_at END,
                  crowd_level = CASE WHEN EXCLUDED.observed_at > current.observed_at
                    OR (EXCLUDED.observed_at = current.observed_at
                        AND (EXCLUDED.full_snapshot_id IS NOT NULL
@@ -155,15 +179,6 @@ class SnapshotRepository:
                        AND (EXCLUDED.full_snapshot_id IS NOT NULL
                             OR current.snapshot_id IS DISTINCT FROM current.full_snapshot_id))
                    THEN EXCLUDED.ppltn_max ELSE current.ppltn_max END,
-                 summary = CASE WHEN EXCLUDED.observed_at > current.observed_at
-                   OR (EXCLUDED.observed_at = current.observed_at
-                       AND (EXCLUDED.full_snapshot_id IS NOT NULL
-                            OR current.snapshot_id IS DISTINCT FROM current.full_snapshot_id))
-                   THEN EXCLUDED.summary ELSE current.summary END,
-                 full_snapshot_id = CASE
-                   WHEN EXCLUDED.full_snapshot_id IS NOT NULL
-                        AND EXCLUDED.observed_at >= current.observed_at
-                   THEN EXCLUDED.snapshot_id ELSE current.full_snapshot_id END,
                  updated_at = now()""",
             (
                 place_id,
@@ -178,6 +193,61 @@ class SnapshotRepository:
                 snapshot_id if is_full else None,
             ),
         )
+
+    def _update_full(
+        self,
+        connection,
+        place_id: int,
+        snapshot_id: int,
+        observation: PlaceObservation,
+        collected_at: datetime,
+    ) -> None:
+        connection.execute(
+            """UPDATE crowd_now.place_snapshots
+               SET collected_at = %s, traffic = %s, weather = %s, air = %s,
+                   parking = %s, transit = %s, bike = %s, commercial = %s
+               WHERE id = %s AND collected_at < %s""",
+            (
+                collected_at,
+                self._json(observation.traffic),
+                self._json(observation.weather),
+                self._json(observation.air),
+                self._json(observation.parking),
+                self._json(observation.transit),
+                self._json(observation.bike),
+                self._json(observation.commercial),
+                snapshot_id,
+                collected_at,
+            ),
+        )
+        connection.execute(
+            """UPDATE crowd_now.place_latest
+               SET full_snapshot_id = %s, summary = %s
+               WHERE place_id = %s""",
+            (snapshot_id, Jsonb(build_summary(observation)), place_id),
+        )
+        if observation.events_available:
+            self._upsert_events(connection, place_id, observation, collected_at)
+            connection.execute(
+                "UPDATE crowd_now.place_latest SET events_collected_at = %s WHERE place_id = %s",
+                (collected_at, place_id),
+            )
+
+    @staticmethod
+    def _record_forecasts(
+        connection, place_id: int, observation: PlaceObservation, collected_at: datetime
+    ) -> None:
+        if observation.forecasts:
+            connection.cursor().executemany(
+                """INSERT INTO crowd_now.place_forecast_history
+                     (place_id, source_observed_at, collected_at, forecast_at, crowd_level)
+                   VALUES (%s, %s, %s, %s, %s)
+                   ON CONFLICT DO NOTHING""",
+                [
+                    (place_id, observation.observed_at, collected_at, point.forecast_at, point.crowd_level)
+                    for point in observation.forecasts
+                ],
+            )
 
     @staticmethod
     def _replace_forecasts(

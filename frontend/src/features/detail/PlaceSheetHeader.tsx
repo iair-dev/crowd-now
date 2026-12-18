@@ -2,18 +2,17 @@ import type { PlaceDetail } from '@/api/types';
 import { CrowdPill } from '@/components/CrowdPill';
 import { FreshnessBadge } from '@/components/FreshnessBadge';
 import { Skeleton } from '@/components/Skeleton';
-import { categoryLabel, formatPopulation } from '@/lib/crowd';
+import { clockTime, findForecast } from '@/lib/time';
 
 interface Props {
   detail: PlaceDetail | undefined;
   onClose: () => void;
+  forecastAt: string | null;
+  timeLabel: string;
 }
 
-/**
- * 시트를 내려도 남는 한 줄. 여기까지가 "지금 어디 갈까"에 답하는 최소 정보다.
- * 이름·혼잡도·인구·관측 시각이 보이면 지도를 가리지 않고도 판단할 수 있다.
- */
-export function PlaceSheetHeader({ detail, onClose }: Props) {
+export function PlaceSheetHeader({ detail, forecastAt, timeLabel, onClose }: Props) {
+  const forecast = detail && findForecast(detail.forecasts, forecastAt);
   return (
     <div className="flex items-start justify-between gap-3 pb-2">
       <div className="min-w-0">
@@ -21,16 +20,13 @@ export function PlaceSheetHeader({ detail, onClose }: Props) {
           <>
             <h2 className="truncate text-base font-bold">{detail.place.name}</h2>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <CrowdPill level={detail.crowd.level} size="sm" />
-              {formatPopulation(detail.crowd.ppltn_min, detail.crowd.ppltn_max) && (
-                <span className="text-xs text-ink-muted">
-                  {formatPopulation(detail.crowd.ppltn_min, detail.crowd.ppltn_max)}
-                </span>
-              )}
-              <span className="text-xs text-ink-muted">
-                {categoryLabel(detail.place.category)}
-              </span>
-              <FreshnessBadge freshness={detail.freshness} />
+              <span className="text-xs text-ink-muted">{timeLabel}</span>
+              {forecastAt && !forecast?.level ? <span className="text-xs text-ink-muted">예상 없음</span>
+                : <CrowdPill level={forecastAt ? forecast?.level :
+                  detail.freshness.status === 'unavailable' ? null : detail.crowd.level} size="sm" />}
+              {!forecastAt && (detail.freshness.status === 'fresh' ? (
+                <span className="text-xs text-ink-muted">{clockTime(detail.freshness.observed_at)} 관측</span>
+              ) : <FreshnessBadge freshness={detail.freshness} />)}
             </div>
           </>
         ) : (

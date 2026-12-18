@@ -4,6 +4,7 @@ health·config는 DB 없이 돌고, 데이터 엔드포인트는 TEST_DATABASE_U
 실제 PostgreSQL에 시드와 스냅샷을 넣고 검증한다.
 """
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -76,9 +77,7 @@ async def test_admin_is_hidden_without_secret():
 
 async def test_admin_rejects_wrong_token():
     app = create_app(settings(admin_secret="topsecret"))
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
-    ) as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
             "/api/v1/admin/collect",
             json={"kind": "light", "limit": 1},
@@ -224,6 +223,68 @@ async def test_rankings_and_filters(api_app):
     assert bad_sort.status_code == 400
     assert unknown_region.status_code == 404
     assert regions.json()["items"][0]["place_count"] == 1
+
+
+@requires_db
+async def test_arrival_filter_and_event_batches_agree_with_detail(api_app, clean_database):
+    app, place_id = api_app
+    moment = datetime.now(UTC)
+    arrival = moment.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    repository = SnapshotRepository(clean_database)
+    repository.save(
+        place_id,
+        "full",
+        observation(
+            moment - timedelta(minutes=10),
+            detail=True,
+            events=[EventItem("event", "행사")],
+        ),
+        collected_at=moment - timedelta(minutes=10),
+    )
+    repository.save(
+        place_id,
+        "light",
+        observation(
+            moment,
+            level=1,
+            label="여유",
+            forecasts=[Forecast(arrival, 4, "붐빔", None, None)],
+        ),
+        collected_at=moment,
+    )
+    places = "/api/v1/regions/seoul/places"
+    chosen = await call(app, places, params={"crowd_level": 4, "forecast_at": arrival.isoformat()})
+    item = chosen.json()["items"][0]
+    assert item["crowd"]["level"] == 1
+    assert item["forecast"]["level"] == 4
+    assert item["summary"]["temp"] == 21.5
+    assert item["summary"]["event_count"] == 1
+    assert (await call(app, places, params={"crowd_level": 4})).json()["total"] == 0
+    invalid = await call(app, places, params={"forecast_at": (moment - timedelta(hours=1)).isoformat()})
+    assert invalid.status_code == 400
+
+    repository.save(
+        place_id,
+        "full",
+        replace(observation(moment - timedelta(minutes=7), detail=True), events_available=False),
+        collected_at=moment,
+    )
+    assert (await call(app, places)).json()["items"][0]["summary"]["event_count"] == 1
+
+    repository.save(
+        place_id,
+        "full",
+        observation(moment - timedelta(minutes=5), detail=True),
+        collected_at=moment + timedelta(seconds=1),
+    )
+    listing = (await call(app, places)).json()["items"][0]
+    detail = (await call(app, f"/api/v1/places/{place_id}")).json()
+    ranking = (await call(app, "/api/v1/regions/seoul/rankings?kind=with_events")).json()
+    assert listing["summary"]["event_count"] == 0
+    assert listing["summary"]["events_confirmed"]
+    assert detail["events"] == []
+    assert detail["forecasts"][0]["level"] == 4
+    assert ranking["items"] == []
 
 
 async def test_unknown_api_path_is_json_even_when_frontend_is_built(tmp_path, monkeypatch):

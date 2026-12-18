@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { PlaceSummary } from '@/api/types';
-import { crowdToken } from '@/lib/crowd';
+import { markerCrowd } from '@/lib/crowd';
 
 interface Props {
   places: PlaceSummary[];
@@ -8,6 +8,8 @@ interface Props {
   onSelect: (id: number) => void;
   /** 지도를 쓰지 못하는 이유. 화면 안내 문구만 달라진다 */
   reason?: 'no-key' | 'load-failed';
+  forecast?: boolean;
+  bottomInset?: number;
 }
 
 const PADDING = 0.02;
@@ -16,7 +18,7 @@ const PADDING = 0.02;
  * 지도 SDK 키가 없을 때 쓰는 좌표 플롯.
  * 실제 지도는 아니지만 장소의 공간 분포와 혼잡도 분포를 함께 볼 수 있다.
  */
-export function PlotMap({ places, selectedId, onSelect, reason = 'no-key' }: Props) {
+export function PlotMap({ places, selectedId, onSelect, reason = 'no-key', forecast = false, bottomInset = 0 }: Props) {
   const bounds = useMemo(() => {
     if (places.length === 0) return { minLat: 37.42, maxLat: 37.7, minLng: 126.76, maxLng: 127.18 };
     const lats = places.map((p) => p.lat);
@@ -50,12 +52,12 @@ export function PlotMap({ places, selectedId, onSelect, reason = 'no-key' }: Pro
           ? '지도를 불러오지 못해 좌표 분포로 표시합니다'
           : '지도 키가 없어 좌표 분포로 표시합니다'}
       </p>
-      <ul className="absolute inset-0 m-0 list-none p-0">
+      <ul className="absolute inset-x-0 top-8 m-0 list-none p-0" style={{ bottom: bottomInset + 36 }}>
         {places.map((place) => {
           const { x, y } = position(place);
-          const token = crowdToken(place.crowd.level);
+          const token = markerCrowd(place, forecast);
           const selected = place.id === selectedId;
-          const dimmed = place.freshness.status === 'unavailable';
+          const dimmed = !forecast && place.freshness.status === 'unavailable';
           return (
             <li
               key={place.id}

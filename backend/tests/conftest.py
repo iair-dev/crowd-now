@@ -39,7 +39,7 @@ def clean_database(database):
     with database.connection() as connection:
         connection.execute(
             """TRUNCATE crowd_now.place_latest, crowd_now.place_snapshots,
-                        crowd_now.place_forecasts, crowd_now.events,
+                        crowd_now.place_forecasts, crowd_now.place_forecast_history, crowd_now.events,
                         crowd_now.place_hourly_baseline, crowd_now.places,
                         crowd_now.regions, crowd_now.collect_runs,
                         crowd_now.provider_quota RESTART IDENTITY CASCADE"""

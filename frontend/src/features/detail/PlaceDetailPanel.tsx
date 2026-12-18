@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import { useHistory, useLiveTransit, usePlace } from '@/api/queries';
 import { CrowdPill } from '@/components/CrowdPill';
 import { FreshnessBadge } from '@/components/FreshnessBadge';
@@ -6,15 +6,17 @@ import { Skeleton } from '@/components/Skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import { facilitiesOf } from '@/features/map/facilities';
 import { crowdToken, formatPopulation } from '@/lib/crowd';
-import { clockTime } from '@/lib/time';
+import { clockTime, seoulDate } from '@/lib/time';
+import { ArrivalForecast } from './ArrivalForecast';
 import { FacilityList } from './FacilityList';
 import { Facts, Section } from './Section';
 
-const ForecastChart = lazy(() => import('./ForecastChart'));
 const HistoryChart = lazy(() => import('./HistoryChart'));
 
 interface Props {
   placeId: number;
+  forecastAt: string | null;
+  now: Date;
   focusedKey?: string | null;
   /** 지도를 쓸 수 있을 때만 넘어온다. 없으면 시설 목록을 누를 수 없게 그린다. */
   onFocusFacility?: (key: string) => void;
@@ -22,8 +24,9 @@ interface Props {
 
 const TRAFFIC_LABELS = ['', '원활', '서행', '정체'];
 
-export function PlaceDetailPanel({ placeId, focusedKey, onFocusFacility }: Props) {
+export function PlaceDetailPanel({ placeId, forecastAt, now, focusedKey, onFocusFacility }: Props) {
   const { data, isLoading, error } = usePlace(placeId);
+  const [expandedEventsAt, setExpandedEventsAt] = useState<number | null>(null);
   const history = useHistory(placeId, 24);
   const live = useLiveTransit(placeId);
   const facilities = useMemo(() => facilitiesOf(data, live.data), [data, live.data]);
@@ -64,7 +67,18 @@ export function PlaceDetailPanel({ placeId, focusedKey, onFocusFacility }: Props
     weather?.sunset && { label: '일몰', value: weather.sunset },
   ].filter(Boolean) as { label: string; value: string }[];
 
-  const realtimeLots = (parking?.lots ?? []).filter((lot) => lot.realtime);
+  const parkingUnavailable = data.detail_freshness?.status === 'unavailable';
+  const liveParking = parkingUnavailable ? [] : (parking?.lots ?? []).flatMap((lot) => {
+    const { capacity, occupied } = lot;
+    if (!lot.realtime || capacity == null || occupied == null || capacity < 0 || occupied < 0) return [];
+    return [{ free: Math.max(0, capacity - occupied), at: lot.observed_at }];
+  });
+  const free = liveParking.reduce((sum, lot) => sum + lot.free, 0);
+  const parkingTimes = liveParking.flatMap((lot) => lot.at ?? []);
+  const parkingTime = parkingTimes.length === liveParking.length
+    ? parkingTimes.sort((a, b) => Date.parse(a) - Date.parse(b))[0] : null;
+  const today = seoulDate(now);
+  const allEvents = expandedEventsAt === placeId;
   // 도착 정보는 조회 시점에 다시 받은 값을 우선한다. 없으면 수집된 값으로 되돌아간다.
   const liveSubway = live.data?.live ? live.data.subway : null;
   const subway = (liveSubway ?? transit?.subway ?? []).filter(
@@ -77,43 +91,29 @@ export function PlaceDetailPanel({ placeId, focusedKey, onFocusFacility }: Props
 
   return (
     <article className="space-y-4 p-4">
-      <Section title="지금 혼잡도" aside={<FreshnessBadge freshness={freshness} />}>
+      <Section title="최근 관측" aside={<FreshnessBadge freshness={freshness} />}>
         {waiting ? (
           <p className="text-sm text-ink-muted">아직 수집되지 않은 장소입니다.</p>
         ) : (
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <CrowdPill level={crowd.level} />
-              {population && <span className="text-sm text-ink-muted">{population}</span>}
             </div>
             <p className="text-sm text-ink-muted">{crowd.message ?? token.description}</p>
-            <p className="text-xs text-ink-muted">인구는 통신 데이터 기반 추정 범위입니다.</p>
           </div>
         )}
       </Section>
 
-      {data.forecasts.length > 0 && (
-        <Section title="앞으로 12시간 예상">
-          <Suspense fallback={<Skeleton className="h-44 w-full" />}>
-            <ForecastChart points={data.forecasts} />
-          </Suspense>
-        </Section>
-      )}
+      <ArrivalForecast data={data} forecastAt={forecastAt} now={now} />
 
-      {weatherFacts.length > 0 && (
-        <Section
-          title="날씨와 대기질"
-          aside={<FreshnessBadge freshness={data.detail_freshness} />}
-        >
-          <Facts items={weatherFacts} />
-          {weather?.precip_msg && <p className="mt-2 text-xs text-ink-muted">{weather.precip_msg}</p>}
-        </Section>
-      )}
-
-      {events.length > 0 && (
-        <Section title={`진행 중인 행사 ${events.length}건`}>
+      {(events.length > 0 || data.events_freshness) && (
+        <Section title={events.length > 0 ? `주변 행사 ${events.length}건` : '주변 행사'}>
+          {data.events_freshness && data.events_freshness.status !== 'fresh' && (
+            <p className="mb-2 text-xs text-ink-muted">행사 정보 갱신 지연</p>
+          )}
+          {events.length === 0 && <p className="text-sm text-ink-muted">표시할 행사 정보가 없습니다.</p>}
           <ul className="space-y-2">
-            {events.slice(0, 6).map((event, index) => (
+            {(allEvents ? events : events.slice(0, 3)).map((event, index) => (
               <li key={`${event.name}-${index}`} className="text-sm">
                 {event.url ? (
                   <a
@@ -128,13 +128,31 @@ export function PlaceDetailPanel({ placeId, focusedKey, onFocusFacility }: Props
                   <span className="font-medium">{event.name}</span>
                 )}
                 <div className="text-xs text-ink-muted">
-                  {[event.venue, event.period_text, event.is_free === true ? '무료' : null]
+                  {[event.starts_on === today ? '오늘 시작' : null, event.venue, event.period_text ??
+                    (event.starts_on && event.ends_on ? `${event.starts_on}~${event.ends_on}` : '일정 확인 필요'),
+                    event.is_free === true ? '무료' : null]
                     .filter(Boolean)
                     .join(' · ')}
                 </div>
               </li>
             ))}
           </ul>
+          {events.length > 3 && (
+            <button type="button" className="mt-2 min-h-11 rounded-lg border border-line px-3 text-sm text-accent"
+              aria-expanded={allEvents} onClick={() => setExpandedEventsAt(allEvents ? null : placeId)}>
+              {allEvents ? '행사 접기' : `전체 ${events.length}건 보기`}
+            </button>
+          )}
+        </Section>
+      )}
+
+      {data.detail_freshness?.status !== 'unavailable' && weatherFacts.length > 0 && (
+        <Section
+          title="날씨와 대기질"
+          aside={<FreshnessBadge freshness={data.detail_freshness} />}
+        >
+          <Facts items={weatherFacts} />
+          {weather?.precip_msg && <p className="mt-2 text-xs text-ink-muted">{weather.precip_msg}</p>}
         </Section>
       )}
 
@@ -199,15 +217,15 @@ export function PlaceDetailPanel({ placeId, focusedKey, onFocusFacility }: Props
 
       {(parkingFacilities.length > 0 ||
         bikeFacilities.length > 0 ||
-        realtimeLots.length > 0 ||
+        liveParking.length > 0 ||
         (bike?.total_parked ?? 0) > 0) && (
         <Section title="주차와 따릉이">
           <Facts
             items={[
-              realtimeLots.length > 0 && parking?.total_capacity != null
+              liveParking.length > 0
                 ? {
-                    label: `실시간 주차장 ${realtimeLots.length}곳`,
-                    value: `${Math.max(0, (parking.total_capacity ?? 0) - (parking.total_occupied ?? 0))}면 여유`,
+                    label: `잔여 확인 ${liveParking.length}곳`,
+                    value: `${free}면 여유 · ${parkingTime ? `${clockTime(parkingTime)} 기준` : '기준 시각 미제공'}`,
                   }
                 : null,
               (parking?.lots?.length ?? 0) > 0
@@ -218,9 +236,9 @@ export function PlaceDetailPanel({ placeId, focusedKey, onFocusFacility }: Props
                 : null,
             ].filter(Boolean) as { label: string; value: string }[]}
           />
-          {realtimeLots.length === 0 && (parking?.lots?.length ?? 0) > 0 && (
+          {liveParking.length === 0 && (parking?.lots?.length ?? 0) > 0 && (
             <p className="mt-2 text-xs text-ink-muted">
-              이 장소의 주차장은 실시간 잔여 정보를 제공하지 않습니다.
+              {parkingUnavailable ? '주차 정보 갱신 지연' : '잔여 면수를 확인할 수 없습니다.'}
             </p>
           )}
           {parkingFacilities.length > 0 && (
@@ -246,31 +264,35 @@ export function PlaceDetailPanel({ placeId, focusedKey, onFocusFacility }: Props
         </Section>
       )}
 
-      {(history.data?.points.length ?? 0) > 1 && (
-        <Section title="최근 24시간 추이">
-          <Suspense fallback={<Skeleton className="h-36 w-full" />}>
-            <HistoryChart points={history.data!.points} />
-          </Suspense>
-        </Section>
-      )}
+      <details className="space-y-3 rounded-xl border border-line p-3">
+        <summary className="cursor-pointer text-sm font-semibold">더 알아보기</summary>
+        {!waiting && population && <p className="text-sm">{population} · 통신 데이터 기반 추정 범위</p>}
+        {(history.data?.points.length ?? 0) > 1 && (
+          <Section title="최근 24시간 추이">
+            <Suspense fallback={<Skeleton className="h-36 w-full" />}>
+              <HistoryChart points={history.data!.points} />
+            </Suspense>
+          </Section>
+        )}
 
-      {data.demographics && (
-        <Section title="찾는 사람들">
-          <Facts
-            items={[
-              data.demographics.male_rate != null
-                ? { label: '남성', value: `${data.demographics.male_rate}%` }
-                : null,
-              data.demographics.female_rate != null
-                ? { label: '여성', value: `${data.demographics.female_rate}%` }
-                : null,
-              data.demographics.non_resident_rate != null
-                ? { label: '비거주자', value: `${data.demographics.non_resident_rate}%` }
-                : null,
-            ].filter(Boolean) as { label: string; value: string }[]}
-          />
-        </Section>
-      )}
+        {!waiting && data.demographics && (
+          <Section title="찾는 사람들">
+            <Facts
+              items={[
+                data.demographics.male_rate != null
+                  ? { label: '남성', value: `${data.demographics.male_rate}%` }
+                  : null,
+                data.demographics.female_rate != null
+                  ? { label: '여성', value: `${data.demographics.female_rate}%` }
+                  : null,
+                data.demographics.non_resident_rate != null
+                  ? { label: '비거주자', value: `${data.demographics.non_resident_rate}%` }
+                  : null,
+              ].filter(Boolean) as { label: string; value: string }[]}
+            />
+          </Section>
+        )}
+      </details>
 
       <p className="pb-2 text-xs text-ink-muted">출처: {data.attribution}</p>
     </article>

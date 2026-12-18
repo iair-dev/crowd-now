@@ -24,9 +24,7 @@ def observation(observed_at, *, level=2, label="보통", with_detail=False, even
         weather={"temp": 21.5, "sensible_temp": 20.9} if with_detail else None,
         air={"pm10_level": "좋음"} if with_detail else None,
         traffic={"level": 2} if with_detail else None,
-        parking={"realtime_count": 1, "total_capacity": 100, "total_occupied": 30}
-        if with_detail
-        else None,
+        parking={"realtime_count": 1, "total_capacity": 100, "total_occupied": 30} if with_detail else None,
         forecasts=list(forecasts),
         events=list(events),
     )
@@ -68,9 +66,7 @@ def test_light_save_creates_snapshot_and_latest(clean_database, seeded_place):
 
 
 @requires_db
-def test_same_observed_at_does_not_duplicate_and_only_touches_collected_at(
-    clean_database, seeded_place
-):
+def test_same_observed_at_does_not_duplicate_and_only_touches_collected_at(clean_database, seeded_place):
     repository = SnapshotRepository(clean_database)
     repository.save(seeded_place, "light", observation(BASE), collected_at=BASE)
     later = BASE + timedelta(minutes=5)
@@ -122,9 +118,7 @@ def test_older_observation_does_not_move_latest_backwards(clean_database, seeded
 @requires_db
 def test_full_keeps_detail_reference_when_newer_light_arrives(clean_database, seeded_place):
     repository = SnapshotRepository(clean_database)
-    repository.save(
-        seeded_place, "full", observation(BASE, with_detail=True), collected_at=BASE
-    )
+    repository.save(seeded_place, "full", observation(BASE, with_detail=True), collected_at=BASE)
     full_id = latest_row(clean_database, seeded_place)["full_snapshot_id"]
     newer = BASE + timedelta(minutes=5)
 
@@ -135,6 +129,7 @@ def test_full_keeps_detail_reference_when_newer_light_arrives(clean_database, se
     assert row["observed_at"] == newer
     assert row["full_snapshot_id"] == full_id
     assert row["snapshot_id"] != full_id
+    assert row["summary"]["temp"] == 21.5
 
 
 @requires_db
@@ -143,7 +138,7 @@ def test_forecasts_are_replaced_and_events_are_upserted(clean_database, seeded_p
     first = [Forecast(BASE + timedelta(hours=n), 2, "보통", 100, 200) for n in range(1, 4)]
     repository.save(
         seeded_place,
-        "light",
+        "full",
         observation(BASE, forecasts=first, events=[EventItem("key-1", "행사 A", venue="광장")]),
         collected_at=BASE,
     )
@@ -152,7 +147,7 @@ def test_forecasts_are_replaced_and_events_are_upserted(clean_database, seeded_p
 
     repository.save(
         seeded_place,
-        "light",
+        "full",
         observation(
             newer,
             forecasts=second,
@@ -162,6 +157,7 @@ def test_forecasts_are_replaced_and_events_are_upserted(clean_database, seeded_p
     )
 
     assert count(clean_database, "place_forecasts", seeded_place) == 1
+    assert count(clean_database, "place_forecast_history", seeded_place) == 4
     assert count(clean_database, "events", seeded_place) == 2
     with clean_database.connection() as connection:
         event = connection.execute(
@@ -170,3 +166,18 @@ def test_forecasts_are_replaced_and_events_are_upserted(clean_database, seeded_p
     assert event["name"] == "행사 A 수정"
     assert event["first_seen_at"] == BASE
     assert event["last_seen_at"] == newer
+
+
+@requires_db
+def test_full_with_older_crowd_updates_full_data_only(clean_database, seeded_place):
+    repository = SnapshotRepository(clean_database)
+    middle = BASE + timedelta(minutes=5)
+    newest = BASE + timedelta(minutes=10)
+    point = Forecast(BASE + timedelta(hours=1), 4, "붐빔", 100, 200)
+    repository.save(seeded_place, "light", observation(newest, forecasts=[point]), collected_at=newest)
+    repository.save(seeded_place, "full", observation(middle, with_detail=True), collected_at=newest)
+    repository.save(seeded_place, "full", observation(BASE), collected_at=newest)
+    row = latest_row(clean_database, seeded_place)
+    assert row["observed_at"] == newest
+    assert row["summary"]["temp"] == 21.5
+    assert count(clean_database, "place_forecasts", seeded_place) == 1
