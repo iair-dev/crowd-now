@@ -92,6 +92,42 @@ def healthcheck_command(settings: Settings, max_age_min: int, allow_empty: bool 
     print(f"정상: 마지막 성공 {last_success.isoformat()}")
 
 
+def forecast_report_command(settings: Settings, days: int, leads: list[int], as_json: bool) -> None:
+    from backend.repositories.forecast_history import ForecastHistoryRepository
+    from backend.services.forecast_report import format_table, summarize
+
+    # 진행 중인 정시는 아직 관측이 없으니 직전 정시까지만 본다.
+    end = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    start = end - timedelta(days=days)
+    database = from_settings(settings, min_size=1, max_size=1)
+    database.open()
+    try:
+        rows = ForecastHistoryRepository(database).comparison_rows(start, end, leads)
+    finally:
+        database.close()
+    reports = summarize(rows, leads)
+    if as_json:
+        payload = {
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "leads": [item.as_dict() for item in reports],
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return
+    print(f"기간: {start.isoformat()} ~ {end.isoformat()} (대상 시각 기준)")
+    print(format_table(reports))
+
+
+def _leads(value: str) -> list[int]:
+    try:
+        leads = sorted({int(item) for item in value.split(",") if item.strip()})
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("분 단위 정수를 쉼표로 구분해 주세요") from error
+    if not leads or any(item < 1 or item > 720 for item in leads):
+        raise argparse.ArgumentTypeError("선행 시간은 1~720분이어야 합니다")
+    return leads
+
+
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="python -m backend.cli")
     commands = root.add_subparsers(dest="command", required=True)
@@ -113,6 +149,12 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="수집 이력이 없어도 정상으로 본다. 기동 직후 프로브용",
     )
+    report = commands.add_parser(
+        "forecast-report", help="예보와 '최근 관측 유지'의 단계 일치율을 같은 표본에서 비교"
+    )
+    report.add_argument("--days", type=int, default=14)
+    report.add_argument("--leads", type=_leads, default=[30, 60, 120], help="선행 시간(분), 예: 30,60,120")
+    report.add_argument("--json", action="store_true")
     return root
 
 
@@ -133,6 +175,10 @@ def main() -> None:
         asyncio.run(collect_once_command(settings, args.kind, args.limit))
     elif args.command == "healthcheck":
         healthcheck_command(settings, args.max_age_min, args.allow_empty)
+    elif args.command == "forecast-report":
+        if not 1 <= args.days <= 21:
+            raise SystemExit("--days는 1~21이어야 합니다. 예보 이력은 21일만 보관합니다.")
+        forecast_report_command(settings, args.days, args.leads, args.json)
 
 
 if __name__ == "__main__":

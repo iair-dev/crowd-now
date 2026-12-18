@@ -37,6 +37,7 @@ uv run uvicorn backend.main:app --port 8000
 uv run python -m backend.cli collect-once --kind full --limit 1   # 한 번만
 uv run python -m backend.collector                                # 30초 주기 루프
 uv run python -m backend.cli healthcheck                          # 최근 성공 확인
+uv run python -m backend.cli forecast-report --days 14             # 예보와 최근 관측 유지의 단계 일치율 비교
 ```
 
 ### 화면 개발
